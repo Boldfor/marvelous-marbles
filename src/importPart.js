@@ -1,3 +1,4 @@
+import { recognizeSwirl } from "./swirl.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { single3mf } from "./single3mf.js";
 
@@ -95,7 +96,7 @@ export async function importPart(file) {
     }
     return {...part, pending:false, shape:"straight", length, drop, extra};
   }
-  return part;
+  return recognizeSwirl(part);
 }
 
 // Keep large meshes separate from the small settings and history records.

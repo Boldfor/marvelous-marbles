@@ -278,10 +278,11 @@ function buildTerminal(p, mat) {
 /* Stuetzturm: Baustein-Stapel mit Noppen auf dem obersten Stein */
 function buildTower(t, mat) {
   const g = new THREE.Group();
-  const cx = t.cell[0] + 0.5, cy = t.cell[1] + 0.5;
+  const width = t.width || 1;
+  const cx = t.cell[0] + width/2, cy = t.cell[1] + width/2;
   for (let k = 0; k < t.h; k++) {
     const brick = new THREE.Mesh(
-      new THREE.BoxGeometry(TOWER_W, TOWER_W, BRICK_H), mat);
+      new THREE.BoxGeometry(TOWER_W*width, TOWER_W*width, BRICK_H), mat);
     brick.position.set(cx, cy, k + BRICK_H / 2);
     brick.castShadow = true;
     brick.receiveShadow = true;
@@ -289,7 +290,7 @@ function buildTower(t, mat) {
   }
   const zt = t.h - (LH - BRICK_H);
   for (const dx of [-0.22, 0.22]) for (const dy of [-0.22, 0.22]) {
-    addStud(g, cx + dx, cy + dy, zt, mat);
+    addStud(g, cx + dx*width, cy + dy*width, zt, mat);
   }
   return g;
 }
@@ -360,6 +361,14 @@ export function buildTrack(plan, opts) {
 
     if (p.k === "start" || p.k === "end") {
       g.add(buildTerminal(p, mat));
+    } else if (p.def.shape === "swirl") {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(p.def.mesh, 3));
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(geometry, mat);
+      mesh.scale.set(1/16,1/16,1/19.2);
+      mesh.position.set(p.bx+0.5/16,p.by+0.5/16,0);
+      g.add(mesh);
     } else {
       const { pts, total } = samplePath(p);
       let geometry;

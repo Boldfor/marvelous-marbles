@@ -1,3 +1,4 @@
+import { recognizeSwirl, swirlRow } from "./swirl";
 import { meshStore } from "./importPart";
 import PrintEditor from "./PrintEditor";
 import { printedPart } from "./planning";
@@ -64,7 +65,7 @@ function loadState() {
   return null;
 }
 function saveState(st) {
-  try { localStorage.setItem("hubelino-gen-v1", JSON.stringify(st, (key, value) => key === "mesh" ? undefined : value)); } catch (e) { }
+  try { localStorage.setItem("hubelino-gen-v1", JSON.stringify(st, (key, value) => key === "mesh" || key === "restoreFailed" ? undefined : value)); } catch (e) { }
 }
 const newSeed = () => Math.random().toString(36).slice(2, 8);
 
@@ -77,16 +78,22 @@ export default function App() {
   const [inv, setInv] = useState(saved?.inv || (PRESETS[initialPresetId] || PRESETS.maxi213).inv);
   const [parts, setParts] = useState(saved?.parts || []);
   const usable = useMemo(() => parts.filter(p => !p.pending), [parts]);
-  const rows = [...PIECE_ROWS, ...usable.map(printedPart)];
+  const rows = [...PIECE_ROWS, ...usable.map(p => p.shape === "swirl" ? swirlRow(p) : printedPart(p))];
   useEffect(() => {
     let active = true;
-    for (const p of usable) {
-      if (!p.mesh && p.dims) meshStore(p.id).then(mesh => {
-        if (active && mesh) setParts(all => all.map(item => item.id === p.id ? {...item, mesh} : item));
-      }).catch(() => {});
-    }
+    const missing = parts.filter(p => !p.mesh && p.dims && !p.restoreFailed);
+    if (!missing.length) return;
+    Promise.all(missing.map(async p => {
+      try {
+        const mesh = await meshStore(p.id);
+        if (mesh) return await recognizeSwirl({...p, mesh});
+      } catch {}
+      return {...p, restoreFailed:true};
+    })).then(results => {
+      if (active) setParts(all => all.map(p => results.find(r => r.id === p.id) || p));
+    });
     return () => { active = false; };
-  }, [usable]);
+  }, [parts]);
   const [limits, setLimits] = useState(saved?.limits || {});
   const [seed, setSeed] = useState(saved?.seed || newSeed());
   const [tab, setTab] = useState("plan");
@@ -202,7 +209,7 @@ export default function App() {
               <input value={seed} onChange={(e) => setSeed(e.target.value || "x")}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono w-28 bg-white" />
               <label className="flex items-center gap-1.5 text-sm text-slate-600 select-none cursor-pointer">
-                <input type="checkbox" checked={marbleOn} onChange={(e) => setMarbleOn(e.target.checked)} />
+                <input type="checkbox" disabled={plan.swirl} checked={marbleOn && !plan.swirl} onChange={(e) => setMarbleOn(e.target.checked)} />
                 🟡 Kugel
               </label>
             </div>
@@ -217,7 +224,7 @@ export default function App() {
             <div className="text-xs text-slate-400 mt-0.5">Passend für: {PRESETS[activeModel.set]?.label}</div>
           </div>
           <label className="flex items-center gap-1.5 text-sm text-slate-600 select-none cursor-pointer">
-            <input type="checkbox" checked={marbleOn} onChange={(e) => setMarbleOn(e.target.checked)} />
+            <input type="checkbox" disabled={plan.swirl} checked={marbleOn && !plan.swirl} onChange={(e) => setMarbleOn(e.target.checked)} />
             🟡 Kugel
           </label>
           <button onClick={() => setTab("models")}
@@ -267,8 +274,8 @@ export default function App() {
             <div className="bg-white rounded-2xl shadow p-5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
                 <h2 className="text-xl font-extrabold">„{plan.name}“</h2>
-                <Chip tone="bg-emerald-100 text-emerald-700"><Stars v={plan.stats.fun} /> Spannung</Chip>
-                <Chip tone="bg-sky-100 text-sky-700">Schwierigkeit: <Stars v={plan.stats.diff} /></Chip>
+                {plan.swirl ? <Chip>Testbahn · 4 Einläufe und 4 Ziele</Chip> : <><Chip tone="bg-emerald-100 text-emerald-700"><Stars v={plan.stats.fun} /> Spannung</Chip>
+                <Chip tone="bg-sky-100 text-sky-700">Schwierigkeit: <Stars v={plan.stats.diff} /></Chip></>}
                 {activeModel ? (
                   <Chip tone="bg-sky-100 text-sky-700">Set: {PRESETS[activeModel.set]?.label}</Chip>
                 ) : (
@@ -312,7 +319,7 @@ export default function App() {
                 </span>
               </div>
               <div>
-                <Scene3D plan={plan} az={azNow} el={elNow} zoom={zoom} marble={marbleOn} showTowers upto={upto3d} />
+                <Scene3D plan={plan} az={azNow} el={elNow} zoom={zoom} marble={marbleOn && !plan.swirl} showTowers upto={upto3d} />
                 <div className="mt-3 flex items-center gap-3">
                     <span className="text-xs font-semibold text-slate-600 shrink-0">🏗️ Baustand:</span>
                     <input
@@ -334,19 +341,26 @@ export default function App() {
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#607D8B] align-middle" /> Tunneldach</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#90A4AE] align-middle" /> Start/Ziel</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-white border border-slate-300 align-middle" /> Stützturm aus weißen Bausteinen (Zahl = Höhe)</span>
-                <span>Die rollende Kugel zeigt die Laufrichtung – Reihenfolge und Positionen stehen in der Schritt-für-Schritt-Anleitung.</span>
+                {plan.swirl ? <span>Violett zeigt deinen Swirl. Die Kugelanimation ist bei mehreren Ausgängen aus.</span> : <span>Die rollende Kugel zeigt die Laufrichtung – Reihenfolge und Positionen stehen in der Schritt-für-Schritt-Anleitung.</span>}
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl shadow p-5">
+            {plan.swirl ? <div className="rounded-2xl bg-violet-50 p-5 text-sm">
+              <h3 className="font-bold mb-2">Swirl ausprobieren</h3>
+              Platzbedarf mit Rand: {plan.bbox[2]} × {plan.bbox[3]} Noppen. Lege die Kugel oben auf eine der vier Rutschen. Sie fällt im Swirl von Ebene 3 auf Ebene 0.
+              Welchen der vier Ausläufe sie nimmt, zeigt erst der echte Versuch.
+              Zum Wechsel zurück auf eine normale Bahn lösche das Minimum beim Swirl unter „Mein Bestand“.
+            </div> : (            <div className="bg-white rounded-2xl shadow p-5">
               <h3 className="font-bold mb-2">Höhenprofil</h3>
               <Profile plan={plan} />
               <p className="text-xs text-slate-500 mt-1">Jeder grüne Punkt ist eine Rutsche: Die Kugel fällt dabei um eine Baustein-Höhe.</p>
             </div>
 
+)}
             <div className="bg-white rounded-2xl shadow p-5">
               <h3 className="font-bold mb-3">🔍 Kugel-Check</h3>
               <ul className="space-y-2 text-sm">
+                {plan.swirl ? <li>Testentwurf mit vier getrennten Ausläufen. Bitte prüfe die Anschlüsse, die Stützen und den Kugellauf am echten Modell.</li> : <>
                 <li className="flex gap-2"><span>✅</span><span>Die Bahn führt stetig abwärts, von Ebene {plan.startLevel} bis Ebene 0. Die Kugel muss nie bergauf.</span></li>
                 <li className="flex gap-2"><span>✅</span><span>Alle {plan.stats.trackUsed} Bahnelemente + Start und Ziel {activeModel ? "passen komplett in euer Set (" + (PRESETS[activeModel.set]?.label || "") + ")" : "stammen aus eurem Bestand, nichts fehlt"}.</span></li>
                 <li className="flex gap-2"><span>✅</span><span>Keine Kollisionen: Alle Teile passen sauber nebeneinander bzw. mit mindestens einer Baustein-Höhe Abstand übereinander.</span></li>
@@ -361,6 +375,7 @@ export default function App() {
                 {plan.checks?.ok ? (
                   <li className="flex gap-2"><span>✅</span><span>Automatisch nachgerechnet: Alle {plan.pieces.length} Teile schließen lückenlos aneinander an, keines kollidiert, und die Kugel kommt genau auf Ebene 0 an.</span></li>
                 ) : null}
+                </>}
                 {invView.bricks > 0 && plan.bricks > invView.bricks ? (
                   <li className="flex gap-2"><span>⚠️</span><span>Für die Stütztürme braucht ihr ca. {plan.bricks} Bausteine, im Set sind {invView.bricks}. Ergänzt einfach mit euren übrigen Duplo-Steinen.</span></li>
                 ) : invView.bricks === 0 ? (
@@ -443,9 +458,9 @@ export default function App() {
               <h3 className="font-bold mb-2">So baut ihr die „{plan.name}“</h3>
               <ol className="list-decimal ml-5 text-sm space-y-1 text-slate-600">
                 <li>Sucht euch die Teile aus der Stückliste zusammen (Tab Stückliste).</li>
-                <li>Baut zuerst alle Stütztürme. Steckt dann die Bahnelemente der Reihe nach, vom Start zum Ziel.</li>
+                <li>{plan.swirl ? "Baut die vier Ausläufe mit Zielen. Setzt den Swirl mittig dazwischen und stützt die vier Einlaufrutschen ab." : "Baut zuerst alle Stütztürme. Steckt dann die Bahnelemente der Reihe nach, vom Start zum Ziel."}</li>
                 <li>Die Positionsangabe zeigt, wo das Teil liegt: Spalte = Buchstabe (von links), Reihe = Zahl (von oben). Klickt eine Schritt-Karte an, dann zeigt die 3D-Ansicht oben das Teil orange hervorgehoben und die bisher gebaute Bahn.</li>
-                <li>Zuletzt Tunneldächer aufstecken, Kugel aufs Startstück, los geht's!</li>
+                {!plan.swirl && <li>Zuletzt Tunneldächer aufstecken, Kugel aufs Startstück, los geht's!</li>}
               </ol>
             </div>
 
@@ -497,13 +512,13 @@ export default function App() {
                       <span className="w-7 h-7 rounded-full bg-slate-800 text-white text-xs font-bold flex items-center justify-center shrink-0">{n}</span>
                       <span className="w-3.5 h-3.5 rounded-sm shrink-0" style={{ background: color }} />
                       <span className="font-bold text-sm">
-                        {isStart ? "Startstück auf den höchsten Turm" : isEnd ? "Zielstück: Kugel fängt hier" : "1× " + p.def.name + " (" + p.def.size + ")"}
+                        {p.label && p.label+" · "}{isStart ? "Startstück auf den höchsten Turm" : isEnd ? "Zielstück: Kugel fängt hier" : "1× " + p.def.name + " (" + p.def.size + ")"}
                       </span>
                     </div>
                     <div className="text-xs text-slate-600 space-y-0.5">
                       <div>📍 Position: <b>{ref([p.ox, p.oy])}</b></div>
                       {!isEnd ? <div>🧭 Ausrichtung: <b>{DIRWORD[p.dir]}</b></div> : null}
-                      <div>📶 Ebene: <b>{p.drop ? p.level + " → " + (p.level - 1) + " (Rutsche: 1 Baustein Gefälle)" : "" + p.level}</b></div>
+                      <div>📶 Ebene: <b>{p.drop ? p.level + " → " + (p.level - p.drop) : "" + p.level}</b></div>
                       {p.tunnel ? <div className="text-blue-700 font-semibold">🚇 Danach das Tunneldach aufstecken!</div> : null}
                     </div>
                   </div>
@@ -579,7 +594,11 @@ export default function App() {
                 <p className="text-xs text-slate-500 mt-2">{PRESETS[presetId].official === false ? "Empfohlene Sammlung" : "Offizieller Set-Inhalt"} ({PRESETS[presetId].label}): {PRESETS[presetId].desc}</p>
               ) : null}
             </div>
-            <PrintEditor parts={parts} save={part => {
+            <PrintEditor parts={parts} test={id => {
+              setLimits(old => ({...old, [id]:{min:1,max:1}}));
+              setModelId(null);
+              setTab("plan");
+            }} save={part => {
               setParts(all => [...all, part]);
               setInv(stock => ({ ...stock, [part.id]: 1 }));
               setModelId(null);

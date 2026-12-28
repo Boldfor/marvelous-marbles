@@ -168,3 +168,18 @@ Die automatische Erkennung prüft gerade Rinnen mit 2 Noppen Breite, 2 bis
 Die Berechnung verwendet 16 mm Noppenabstand und 19,2 mm je Ebene.
 Unklare Formen bleiben in der Liste und werden von der Planung ausgenommen.
 Eine physische Passform oder der Kugellauf sind damit nicht nachgewiesen.
+
+## Testaufbau für einen Vierfachtrichter
+
+Der Import erkennt die unterstützte Swirl-Geometrie über den SHA-256-Wert
+des normalisierten Dreiecksnetzes. Die App prüft auch bereits in IndexedDB
+gespeicherte Netze beim Laden. Das Netz bleibt auf dem Gerät.
+
+„Testbahn bauen“ setzt die Mindest- und Höchstmenge auf 1. Diese Vorgabe
+wählt einen separaten Aufbau mit vier Einlaufrutschen, vier geraden Ausläufen
+und vier Zielen. Die Kugel startet direkt auf einer Rutsche. Die Ausgänge
+liegen vier Noppen von der Mitte entfernt, die Einläufe am äußeren Rand.
+Die benötigte Fläche mit Rand ist mindestens 16 × 16 Noppen.
+Ohne Mindestmenge bleibt der reguläre Einweg-Generator aktiv.
+Der Aufbau enthält keine Vorhersage des genutzten Ausgangs. Anschlüsse,
+Stützen und Laufverhalten müssen am gebauten Modell geprüft werden.

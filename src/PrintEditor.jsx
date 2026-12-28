@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { downloadPart, importPart, meshStore } from "./importPart";
 
-export default function PrintEditor({ parts, save, remove }) {
+export default function PrintEditor({ parts, save, remove, test }) {
   const [link,setLink]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -42,7 +42,7 @@ export default function PrintEditor({ parts, save, remove }) {
     <ul className="divide-y" aria-live="polite">
       {parts.map(p=><li key={p.id} className="flex items-center gap-3 py-3">
         <strong className="flex-1 break-all">{p.name}</strong>
-        <span className={p.pending?"text-amber-800":"text-green-700"}>{p.pending?"Noch nicht planbar":"Planbar"}</span>
+        {p.shape==="swirl" ? <button className="rounded-full bg-violet-700 text-white px-3 py-2 font-bold" onClick={()=>test(p.id)}>Testbahn bauen</button> : <span className={p.pending?"text-amber-800":"text-green-700"}>{p.pending?"Noch nicht planbar":"Planbar"}</span>}
         <button disabled={busy} className="text-slate-600 underline" onClick={()=>{remove(p.id); meshStore(p.id,null).catch(()=>{});}}>Entfernen</button>
       </li>)}
     </ul>
