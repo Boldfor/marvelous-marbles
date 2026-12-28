@@ -26,7 +26,7 @@ export default function Quantities({ rows, inv, limits, onStock, onLimits, plan 
         const k = row.inv;
         const count = k === "bricks" ? plan.bricks : k === "kugeln" ? 1 : k === "tunnel" ? plan.tun : plan.used?.[k] || 0;
         return <React.Fragment key={k}>
-          <div className="break-words"><span style={{color:row.color}}>● </span>{row.name} {row.size}
+          <div className="break-words"><span style={{color:row.color}}>● </span>{row.name} {!k.startsWith("print_") && row.size}
             {limits[k]?.min > 0 && <strong className="block text-violet-700">Pflicht</strong>}</div>
           {field(row,"stock",0)}{field(row,"min",0)}{field(row,"max",k === "bricks" ? "≈" : inv[k] || 0)}
           <strong className="text-center">{plan.ok ? count : "–"}</strong>

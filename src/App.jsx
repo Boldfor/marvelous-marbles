@@ -1,3 +1,4 @@
+import { meshStore } from "./importPart";
 import PrintEditor from "./PrintEditor";
 import { printedPart } from "./planning";
 import Quantities from "./Quantities";
@@ -75,7 +76,17 @@ export default function App() {
   const [presetId, setPresetId] = useState(initialPresetId);
   const [inv, setInv] = useState(saved?.inv || (PRESETS[initialPresetId] || PRESETS.maxi213).inv);
   const [parts, setParts] = useState(saved?.parts || []);
-  const rows = [...PIECE_ROWS, ...parts.map(printedPart)];
+  const usable = useMemo(() => parts.filter(p => !p.pending), [parts]);
+  const rows = [...PIECE_ROWS, ...usable.map(printedPart)];
+  useEffect(() => {
+    let active = true;
+    for (const p of usable) {
+      if (!p.mesh && p.dims) meshStore(p.id).then(mesh => {
+        if (active && mesh) setParts(all => all.map(item => item.id === p.id ? {...item, mesh} : item));
+      }).catch(() => {});
+    }
+    return () => { active = false; };
+  }, [usable]);
   const [limits, setLimits] = useState(saved?.limits || {});
   const [seed, setSeed] = useState(saved?.seed || newSeed());
   const [tab, setTab] = useState("plan");
@@ -109,7 +120,7 @@ export default function App() {
   }, [flash]);
 
   const genPlan = useMemo(() => {
-    try { return generateAny(size, style, inv, seed, { limits, parts }); }
+    try { return generateAny(size, style, inv, seed, { limits, parts: usable }); }
     catch (e) { return { error: "Unerwarteter Fehler: " + e.message }; }
   }, [size, style, inv, parts, limits, seed]);
   const modelPlans = useMemo(() => MODELS.map((m) => {
@@ -568,10 +579,9 @@ export default function App() {
                 <p className="text-xs text-slate-500 mt-2">{PRESETS[presetId].official === false ? "Empfohlene Sammlung" : "Offizieller Set-Inhalt"} ({PRESETS[presetId].label}): {PRESETS[presetId].desc}</p>
               ) : null}
             </div>
-            <PrintEditor parts={parts} save={(part, count, required) => {
-              setParts([...parts, part]);
-              setInv({ ...inv, [part.id]: count });
-              if (required) setLimits({ ...limits, [part.id]: { min: 1 } });
+            <PrintEditor parts={parts} save={part => {
+              setParts(all => [...all, part]);
+              setInv(stock => ({ ...stock, [part.id]: 1 }));
               setModelId(null);
             }} remove={id => {
               const stock = { ...inv }, rules = { ...limits };

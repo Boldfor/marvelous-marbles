@@ -153,12 +153,18 @@ auch Bestand und Grenzen. Eine erfolglose Suche beweist keine Unmöglichkeit.
 
 ## Eigene Druckteile im Prototyp
 
-Ein Druckteil hat einen Eingang und einen Ausgang. Der gewählte Kanal bestimmt
-den Weg, die Anschlüsse und den rechteckigen Platzbedarf. Geraden haben 2 bis
-24 Noppen Länge. Das Gefälle beträgt 0 bis 3 Ebenen. Bis zu 6 freie Ebenen
-oberhalb können reserviert werden. Mehrere Abgänge sind noch nicht unterstützt.
+Ein direkter HTTPS-Dateilink oder eine lokale Dateiauswahl startet den Import.
+Der Downloadserver muss den Browserzugriff erlauben (CORS). Pro Datei sind
+20 MB zulässig. STL und 3MF mit einem einzelnen Netz werden in Millimetern
+und mit Z nach oben verarbeitet. Die App speichert die Netze lokal in IndexedDB.
+Die Druckteilliste zeigt nur Namen, Planungsstatus und eine Löschaktion.
 
-Die optionale STL- oder 3MF-Datei liefert die Ansicht für die aktuelle Sitzung.
-Das Modell muss in Millimetern mit der Einfahrt entlang +X und Z nach oben
-vorliegen. Die Maßprüfung verwendet 16 mm Noppenabstand und 19,2 mm je Ebene.
-Die App prüft keine Passform der Rinne und keine physikalische Funktion.
+Neue Teile beginnen mit Bestand 1 und sind optional. Für planbare Teile können
+Bestand und Mengenregeln in der bestehenden Tabelle geändert werden. Vorhandene
+manuelle Definitionen bleiben erhalten.
+
+Die automatische Erkennung prüft gerade Rinnen mit 2 Noppen Breite, 2 bis
+24 Noppen Länge und 0 bis 3 Ebenen Gefälle anhand von 13 Querschnitten.
+Die Berechnung verwendet 16 mm Noppenabstand und 19,2 mm je Ebene.
+Unklare Formen bleiben in der Liste und werden von der Planung ausgenommen.
+Eine physische Passform oder der Kugellauf sind damit nicht nachgewiesen.
