@@ -1,3 +1,4 @@
+import Selection from "./physics/Selection";
 import TrackLab from "./physics/TrackLab";
 import Lab from "./physics/Lab";
 import { networkRow } from "./network";
@@ -130,6 +131,8 @@ export default function App() {
     return () => clearTimeout(t);
   }, [flash]);
 
+  const [searching,setSearching]=useState(false);
+  const settings=useMemo(()=>({size,style,inv,parts:usable,limits}),[size,style,inv,usable,limits]);
   const genPlan = useMemo(() => {
     if(parts.some(p=>p.dims && !p.mesh && !p.restoreFailed)) return {error:"Druckteile werden lokal eingelesen …"};
     if(parts.some(p=>(p.pending || p.restoreFailed) && limits[p.id]?.min>0)) return {error:"Ein Pflichtteil ist noch nicht planbar. Prüfe den Import unter Mein Bestand."};
@@ -262,7 +265,7 @@ export default function App() {
         </div>
 
         {tab==="check" && plan.ok && !activeModel ? <TrackLab plan={plan} seed={seed}/> :
-        <Lab active={tab==="physics"} parts={parts} selected={selectedPart} select={selectPart}/>}
+        !searching && <Lab active={tab==="physics"} parts={parts} selected={selectedPart} select={selectPart}/>}
         {plan.error && tab!=="physics" ? (
           <div className="bg-white rounded-2xl shadow p-6">
             <div className="text-3xl mb-2">🤔</div>
@@ -281,6 +284,8 @@ export default function App() {
           </div>
         ) : null}
 
+        {tab==="plan" && plan.ok && !activeModel &&
+          <Selection settings={settings} seed={seed} setSeed={setSeed} onBusy={setSearching}/>}
         {/* ---------- Tab: Bauplan ---------- */}
         {tab === "plan" && plan.ok ? (
           <div className="space-y-5">

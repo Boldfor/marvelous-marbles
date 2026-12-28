@@ -148,3 +148,28 @@ Anordnung ändern. Feste Anleitungen behalten ihre Koordinaten.
 `node scripts/check-track-physics.mjs /pfad/zu/Swirl.3mf` vier Starts mit
 dem lokal bereitgestellten Modell (Maxi, Mittel, Gemischt, Code `test`,
 ein Pflichtteil). Die Datei gehört nicht zum Repository.
+
+### Beste Bahn suchen
+
+Im Bauplan startet **Beste Bahn suchen** einen lokalen Vergleich im Web Worker.
+Die aktuelle Bahn und bis zu zwei verschiedene Varianten verwenden dieselben
+Vorgaben für Größe, Stil, Bestand und Mengen. Bei Verzweigungen bleibt das
+Netzbauteil gleich. Die Suche prüft höchstens 23 zusätzliche Bahncodes auf
+passende Layouts. Jede ausgewählte Variante durchläuft dieselbe vollständige
+Testreihe wie unter **Bahn prüfen**.
+
+Ein Entwurf scheidet aus, sobald ein Start in allen fünf Läufen ohne Treffer
+bleibt. Unter den übrigen entscheidet zuerst die Gesamtzahl der Treffer, dann
+die Trefferzahl am schwächsten Start, weniger eindeutige Fehler und zuletzt
+die Anzahl erreichter Ziele. Ein Zeitlimit zählt weder als Treffer noch als
+eindeutiger Fehler. Bei gleichem Ergebnis hat die Ausgangsbahn Vorrang.
+Wenn keine Variante geeignet ist, bleibt der ursprüngliche Plan erhalten.
+
+Die Auswahl aktualisiert den Bahncode automatisch. Die Vergleichstabelle
+bietet die Rückkehr zur Ausgangsbahn, solange der Bauplan geöffnet bleibt.
+Tabwechsel und Änderungen der Vorgaben beenden die Suche. Große Druckmodelle
+können mehrere Minuten brauchen. Ein einzelner Treffer pro Start garantiert
+weder, dass alle Ziele erreicht werden, noch einen funktionierenden Aufbau.
+
+Optionaler Test mit der lokal vorliegenden 3MF-Datei für vier Starts und
+drei Varianten über `node scripts/check-selection.mjs /pfad/zu/Swirl.3mf`.

@@ -1,3 +1,4 @@
+import {optimize} from "./selection.js";
 import {makeSolver,trial} from "./solver.js";
 
 let solver, index=0, paused=true, timer;
@@ -11,7 +12,10 @@ function next(){
 }
 onmessage=async({data})=>{
   try {
-    if(data.type==="init"){
+    if(data.type==="optimize"){
+      const result=await optimize(data.input,progress=>postMessage({type:"progress",progress}));
+      postMessage({type:"selection",result});
+    } else if(data.type==="init"){
       solver=await makeSolver(data.model);
       postMessage({type:"ready"});
     } else if(data.type==="shot"){
