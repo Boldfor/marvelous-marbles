@@ -232,11 +232,11 @@ export default function App({temporary=false}) {
               </label>
             </div>
           </div>
-          {(multi||usable.some(p=>p.shape==="network"))&&<div className="w-full flex items-center flex-wrap gap-3 border-t pt-3">
+          {(multi||inv.switch>0||usable.some(p=>p.shape==="network"))&&<div className="w-full flex items-center flex-wrap gap-3 border-t pt-3">
             <label className="font-bold text-sm flex gap-2 items-center">
               <input type="checkbox" checked={multi} onChange={e=>setMulti(e.target.checked)}/>Mehrstöckig
             </label>
-            <span className="text-xs text-slate-600">Für verzweigte Druckteile mit Minimum 1. Klein, Mittel und Groß nutzen bis zu 1, 2 und 3 große Grundplatten.</span>
+            <span className="text-xs text-slate-600">Mit einer Weiche oder einem verzweigten Druckteil als Pflichtteil. Klein, Mittel und Groß nutzen bis zu 1, 2 und 3 große Grundplatten.</span>
           </div>}
         </div>
         ) : (
@@ -312,6 +312,9 @@ export default function App({temporary=false}) {
               </div>
               <div className="flex flex-wrap gap-2 mb-4 text-xs">
                 {plan.network?.plates&&<Chip>{plan.network.plates} × 20 × 28 Noppen</Chip>}
+                {plan.stats.min>0&&<Chip>{plan.stats.min}–{plan.stats.max} Teile je Fahrt</Chip>}
+                {plan.used?.switch>0&&<Chip>{plan.used.switch} × Weiche</Chip>}
+                {plan.stats.structural>0&&<Chip>{plan.stats.structural} × tragendes Tunneldach</Chip>}
                 <Chip tone="bg-amber-100 text-amber-800">{plan.pieces.length} Bauteile</Chip>
                 <Chip tone="bg-amber-100 text-amber-800">Start: Ebene {plan.startLevel} ({plan.startLevel} Bausteine hoch)</Chip>
                 <Chip tone="bg-amber-100 text-amber-800">{plan.stats.turns} Kurven &amp; Kehren</Chip>
@@ -370,7 +373,7 @@ export default function App({temporary=false}) {
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#607D8B] align-middle" /> Tunneldach</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#90A4AE] align-middle" /> Start/Ziel</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-white border border-slate-300 align-middle" /> Unterkonstruktion aus weißen Steinen</span>
-                {plan.network ? <span>Violett zeigt dein Druckteil. Die Kugel folgt einem möglichen Weg. Tempo und Ausgang sind nicht vorhergesagt.</span> : <span>Die Animation zeigt den geplanten Weg. Im Tab „Physik“ kannst du einzelne Teile prüfen.</span>}
+                {plan.network ? <span>{plan.network.factory?"Orange zeigt die Weiche.":"Violett zeigt dein Druckteil."} Die Kugel folgt einem möglichen Weg. Tempo und Ausgang sind nicht vorhergesagt.</span> : <span>Die Animation zeigt den geplanten Weg. Im Tab „Physik“ kannst du einzelne Teile prüfen.</span>}
               </div>
             </div>
 
@@ -379,13 +382,15 @@ export default function App({temporary=false}) {
                 <select className="ml-2 border rounded p-1" value={routeIndex} onChange={e=>{
                   setRouteIndex(Number(e.target.value)); setUpto3d(null); setMarbleOn(true);
                 }}>
-                  {plan.network.edges.map((edge,i)=><option key={i} value={i}>Einlauf {edge.inlet} → Ziel {edge.outlet}</option>)}
+                  {plan.network.edges.map((edge,i)=><option key={i} value={i}>Start {edge.inlet} → Ziel {edge.outlet}{plan.pieces.some(p=>p.fork&&p.goals.includes(edge.outlet))?(edge.via||plan.network.factory&&edge.outlet===2?" · rechts":" · links"):""}</option>)}
                 </select>
               </label>
-              {plan.network.plates?<p>Lege {plan.network.plates} große Grundplatten mit den langen Kanten aneinander. Die Fläche misst {plan.bbox[2]} × {plan.bbox[3]} Noppen. Starte an einem der Startstücke. Prüfe die Stützen vor dem Aufbau auf passende Steinform und Stabilität.</p>:
+              {plan.used.switch>0&&<p className="my-2">Orange markiert Weichen. Wähle ein Ziel, um die zugehörige Stellung in 3D zu sehen. Die Simulation nutzt eine feste Kurve mit Gefälle. Bitte den echten Anschluss und das Kippen am Modell prüfen.</p>}
+              {plan.pieces.some(p=>p.openStart)&&<p className="my-2 font-semibold">Offene Starts {plan.pieces.filter(p=>p.openStart).map(p=>p.inlet).join(", ")} beginnen auf einer kurzen Geraden. Lege die Kugel mittig auf und schiebe sie in Fahrtrichtung an.</p>}
+              {plan.network.plates?<p>Lege {plan.network.plates} große Grundplatten mit den langen Kanten aneinander. Die Fläche misst {plan.bbox[2]} × {plan.bbox[3]} Noppen. Wähle einen der markierten Starts. Prüfe die Stützen vor dem Aufbau auf passende Steinform und Stabilität.</p>:
               <p>Platzbedarf mit Rand: {plan.bbox[2]} × {plan.bbox[3]} Noppen. Starte die Kugel an einer Einlaufrutsche.</p>}
               Die Analyse findet {plan.network.edges.length} mögliche Verbindungen. Welche die Kugel nimmt, zeigt erst der echte Versuch.
-              {plan.network.plates?"Für den einfachen Aufbau „Mehrstöckig“ abwählen.":"Zum Ausschließen unter „Mein Bestand“ das Minimum löschen und Maximum 0 setzen."}
+              {plan.network.factory?"":plan.network.plates?"Für den einfachen Aufbau „Mehrstöckig“ abwählen.":"Zum Ausschließen unter „Mein Bestand“ das Minimum löschen und Maximum 0 setzen."}
             </div> : (            <div className="bg-white rounded-2xl shadow p-5">
               <h3 className="font-bold mb-2">Höhenprofil</h3>
               <Profile plan={plan} />
@@ -401,7 +406,7 @@ export default function App({temporary=false}) {
                 <li className="flex gap-2"><span>✅</span><span>Alle {plan.stats.trackUsed} Bahnelemente + Start und Ziel {activeModel ? "passen komplett in euer Set (" + (PRESETS[activeModel.set]?.label || "") + ")" : "stammen aus eurem Bestand, nichts fehlt"}.</span></li>
                 <li className="flex gap-2"><span>✅</span><span>Die belegten Rasterfelder wurden bei der Planung geprüft. Den Kugellauf kannst du bei generierten Bahnen unter „Bahn prüfen“ testen.</span></li>
                 {plan.stats.crossings > 0 ? (
-                  <li className="flex gap-2"><span>🤩</span><span>Spannend: Die Kugel fährt {plan.stats.crossings === 1 ? "einmal" : plan.stats.crossings + "mal"} unter einer anderen Bahnebene hindurch oder darüber hinweg!</span></li>
+                  <li className="flex gap-2"><span>🤩</span><span>Die gesamte Bahn hat {plan.stats.crossings} Überführungen. Die Anzahl je Fahrt hängt vom gewählten Weg ab.</span></li>
                 ) : null}
                 {plan.maxFlat > 24 ? (
                   <li className="flex gap-2"><span>⚠️</span><span>Längere flache Strecke ({Math.round(plan.maxFlat)} Noppen ohne Gefälle): Die Kugel wird dort sichtbar langsamer. Wenn ihr mehr Schwung wollt, baut an der Stelle eine Extra-Rutsche ein.</span></li>
@@ -494,7 +499,7 @@ export default function App({temporary=false}) {
               <h3 className="font-bold mb-2">So baut ihr die „{plan.name}“</h3>
               <ol className="list-decimal ml-5 text-sm space-y-1 text-slate-600">
                 <li>Sucht euch die Teile aus der Stückliste zusammen (Tab Stückliste).</li>
-                <li>{plan.network?.plates ? "Baut zuerst die unteren Ausläufe. Setzt das Druckteil auf seine Stützen und verbindet dann die oberen Einläufe. Lasst unter den Brücken Platz für die unteren Rinnen." : plan.network ? "Baut die Ausläufe mit Zielen. Setzt das Druckteil dazwischen und stützt die Einlaufrutschen ab." : "Baut zuerst alle Stütztürme. Steckt dann die Bahnelemente der Reihe nach, vom Start zum Ziel."}</li>
+                <li>{plan.network?.plates ? "Baut von unten nach oben. Setzt tragende Tunneldächer vor den darauf stehenden Stützen ein. Verbindet dann die oberen Einläufe. Lasst unter den Brücken Platz für die unteren Rinnen." : plan.network ? "Baut die Ausläufe mit Zielen. Setzt das Druckteil dazwischen und stützt die Einlaufrutschen ab." : "Baut zuerst alle Stütztürme. Steckt dann die Bahnelemente der Reihe nach, vom Start zum Ziel."}</li>
                 <li>Die Positionsangabe zeigt, wo das Teil liegt: Spalte = Buchstabe (von links), Reihe = Zahl (von oben). Klickt eine Schritt-Karte an, dann zeigt die 3D-Ansicht oben das Teil orange hervorgehoben und die bisher gebaute Bahn.</li>
                 {!plan.network && <li>Zuletzt Tunneldächer aufstecken, Kugel aufs Startstück, los geht's!</li>}
               </ol>
@@ -555,8 +560,9 @@ export default function App({temporary=false}) {
                     <div className="text-xs text-slate-600 space-y-0.5">
                       <div>📍 Position{plan.network?.plates?" (links oben)":""}: <b>{ref(plan.network?.plates?[p.bx,p.by]:[p.ox, p.oy])}</b></div>
                       {!isEnd ? <div>🧭 Ausrichtung: <b>{DIRWORD[p.dir]}</b></div> : null}
-                      <div>📶 Ebene: <b>{p.base ? "Druckteil auf Ebene "+p.base : p.drop ? p.level + " → " + (p.level - p.drop) : "" + p.level}</b></div>
-                      {p.tunnel ? <div className="text-blue-700 font-semibold">🚇 Danach das Tunneldach aufstecken!</div> : null}
+                      <div>📶 Ebene: <b>{p.base && !p.factory ? "Druckteil auf Ebene "+p.base : p.drop ? p.level + " → " + (p.level - p.drop) : "" + p.level}</b></div>
+                      {p.fork&&<div>Links zu Ziel {p.goals[0]} · rechts zu Ziel {p.goals[1]}</div>}
+                      {p.tunnel ? <div className="text-blue-700 font-semibold">{p.bearing?"Tragendes Dach":"Tunneldach"}{p.shift?" · aus der Mitte "+Math.abs(p.shift)+" Noppen "+(p.shift>0?"in":"gegen")+" Fahrtrichtung":" · mittig"}</div> : null}
                     </div>
                   </div>
                 );
@@ -647,7 +653,7 @@ export default function App({temporary=false}) {
                 onStock={next => { changeInventory(counts,corrections(counts,next,extras)); }}
                 onLimits={next => { setLimits(next); setModelId(null); }} />
               <p className="text-xs text-slate-500 mt-3">
-                Hinweis: Die Set-Vorlagen sind die Kugelbahn-Sets von hubelino.de, Stückzahlen aus den Set-Inhaltsangaben des Herstellers. Die kurze, mittlere und lange Bahn entspricht dabei der 4er-, 8er- und 16er-Bahn. Erweiterungen mit Sonderteilen (Trichter, Katapult, Schwinge, Wippe, Weiche, Kugelpumpe) verbaut der Generator nicht. Wenn euer Set anders aussieht (z.B. das neuere pi-System mit anderen Bahnelementen), stellt die Zahlen einfach um. Bei Bausteinen zählt: Jeder Klemmbaustein zählt, auch Duplo von anderen Marken.
+                Hinweis: Die Set-Vorlagen sind die Kugelbahn-Sets von hubelino.de, Stückzahlen aus den Set-Inhaltsangaben des Herstellers. Die kurze, mittlere und lange Bahn entspricht dabei der 4er-, 8er- und 16er-Bahn. Weichen stehen in „Mehrstöckig“ zur Verfügung. Originaltrichter, Katapulte, Schwingen, Wippen und Kugelpumpen sind noch nicht integriert. Wenn euer Set anders aussieht (z.B. das neuere pi-System mit anderen Bahnelementen), stellt die Zahlen einfach um. Bei Bausteinen zählt: Jeder Klemmbaustein zählt, auch Duplo von anderen Marken.
               </p>
             </div>
           </div>

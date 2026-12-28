@@ -172,8 +172,9 @@ function addStud(group, x, y, z, mat) {
    ueber das Bahnelement stuelpft; oben 6 Noppen. */
 function tunnelMesh(p, samples, total, mat) {
   const g = new THREE.Group();
-  const half = Math.min(1.05, total / 3);
-  const d0 = total / 2 - half, d1 = total / 2 + half;
+  const half = Math.min(1.5, total / 2);
+  const center=total/2+(p.shift||0);
+  const d0 = center - half, d1 = center + half;
   const n = 10;
   const sub = [];
   for (let i = 0; i <= n; i++) {
@@ -359,6 +360,7 @@ export function buildTrack(plan, opts) {
   }
 
   plan.pieces.forEach((p, index) => {
+    if(p.fork&&plan.network.edges[o.routeIndex]?.outlet===p.goals[1])p={...p,...p.fork};
     const color = p.k === "start" || p.k === "end" ? COLORS.start : p.def.color || COLORS[p.k];
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.02 });
     const g = new THREE.Group();
@@ -439,18 +441,19 @@ export function buildTrack(plan, opts) {
 
   if(plan.network) {
     const edge=plan.network.edges[o.routeIndex] || plan.network.edges[0];
-    const hubIndex=plan.pieces.findIndex(p=>p.def.shape==="network");
+    const hubIndex=plan.pieces.findIndex(p=>p.factory||p.def.shape==="network");
     const hub=plan.pieces[hubIndex];
     const points=[],indices=[];
     const append=select=>marbleIdx.forEach((index,j)=>{
       if(select(plan.pieces[index])) {points.push(marblePts[j]); indices.push(index);}
     });
     append(p=>p.inlet===edge.inlet);
+    if(hub.factory)append(p=>p.factory);
     for(const [x,y,z] of edge.path) {
       points.push(new THREE.Vector3(x+hub.bx,y+hub.by,z/pitch+(hub.base||0)*LH));
       indices.push(hubIndex);
     }
-    append(p=>p.outlet===edge.outlet);
+    append(p=>!p.factory&&(p.outlet===edge.outlet||p.goals?.includes(edge.outlet)));
     return {root,pieceGroups,marblePts:points,marbleIdx:indices};
   }
   return { root, pieceGroups, marblePts, marbleIdx };

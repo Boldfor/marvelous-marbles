@@ -46,7 +46,7 @@ export default function Selection({settings,seed,setSeed,onBusy}){
     <div className="flex flex-wrap gap-3 items-center">
       <div className="flex-1 min-w-[220px]">
         <h2 className="font-bold text-base">Mit Physik optimieren</h2>
-        <p className="text-slate-600">Vergleicht diese Bahn mit bis zu zwei Varianten und übernimmt die beste automatisch. Fünf Geschwindigkeiten je Start. Große Druckteile können mehrere Minuten dauern.</p>
+        <p className="text-slate-600">Vergleicht diese Bahn mit bis zu zwei Varianten und übernimmt die beste automatisch. Fünf Geschwindigkeiten je Start, bei Weichen jeweils links und rechts. Große Druckteile können mehrere Minuten dauern.</p>
       </div>
       {report?.busy?<button className="bg-slate-100 font-bold rounded-full px-4 py-2" onClick={()=>{stop();setReport(null);}}>Suche abbrechen</button>:
         <button className="bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-full px-4 py-2" onClick={start}>Beste Bahn suchen</button>}

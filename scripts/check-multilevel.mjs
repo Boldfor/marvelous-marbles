@@ -13,17 +13,24 @@ const options={counts,parts:[part],multi:true,plates:3,limits:{[part.id]:{min:1}
 const plan=generateAny("gross","gemischt",inv,"43",options);
 assert.ok(plan.ok,plan.error);
 console.log(plan.stats,plan.bricks,plan.tun,plan.startLevel,plan.used);
-assert.equal(plan.pieces.length,117);
+assert.ok(plan.pieces.length>117);
+assert.equal(plan.used.switch,2);
+assert.equal(plan.network.outputs,6);
+assert.equal(plan.pieces.filter(p=>p.openStart).length,2);
+assert.ok(plan.used.w6&&plan.used.wr6);
+assert.ok(plan.stats.structural>0);
+assert.ok(plan.stats.crossings>=7);
 assert.equal(plan.used.terminal,8);
 assert.equal(plan.network.feet,4);
 assert.ok(plan.stats.crossings>0);
 console.log(plan.supports.used);
 assert.ok(plan.bricks<=inv.bricks && plan.bricks===plan.supports.blocks.length);
-assert.equal(plan.towers.reduce((n,t)=>n+t.h,0),454);
+assert.equal(plan.network.edges.length,24);
 for(const [id,n] of Object.entries(plan.used))assert.ok(n<=inv[id]);
-for(const type of ["inlet","outlet"])for(let i=1;i<=4;i++){
-  const path=plan.pieces.filter(q=>q[type]===i);
-  assert.ok(path.length>10);
+for(const type of ["inlet","outlet"])for(let i=1;i<=(type==="inlet"?4:6);i++){
+  const path=plan.pieces.filter(q=>q[type]===i||type==="outlet"&&q.goals?.includes(i))
+    .map(q=>q.fork&&q.goals[1]===i?{...q,...q.fork}:q);
+  assert.ok(path.length>=10);
   for(let j=1;j<path.length;j++){
     const a=path[j-1],b=path[j];
     assert.deepEqual(a.exitPt,b.entry);
@@ -31,7 +38,7 @@ for(const type of ["inlet","outlet"])for(let i=1;i<=4;i++){
     assert.equal(a.level-a.drop,b.level);
   }
   const input=type==="inlet";
-  const socket=part.graph.ports.filter(q=>q.role===(input?"in":"out"))[i-1];
+  const socket=part.graph.ports.filter(q=>q.role===(input?"in":"out"))[input?i-1:path[0].outlet-1];
   const hub=plan.pieces.find(q=>q.k===part.id);
   assert.deepEqual(input?path.at(-1).exitPt:path[0].entry,[hub.bx+socket.xy[0],hub.by+socket.xy[1]]);
   assert.equal(input?path.at(-1).level:path[0].level,hub.base+socket.level);
@@ -41,21 +48,24 @@ for(const q of plan.pieces){
   if(q.k===part.id)continue;
   for(let x=q.bx;x<q.bx+q.bw;x++)for(let y=q.by;y<q.by+q.bh;y++){
     assert.ok(x>=0&&x<60&&y>=0&&y<28);
-    const id=x+","+y,prev=occupied.get(id);
-    if(prev)assert.ok(q.k==="s8"&&q.level-prev.level>=3);
-    else occupied.set(id,q);
+    const id=x+","+y,stack=occupied.get(id)||[];
+    for(const p of stack)assert.ok(q.level-q.drop>=p.level+2||p.level-p.drop>=q.level+2);
+    stack.push(q);occupied.set(id,stack);
   }
 }
 for(const t of plan.towers){
   for(let x=t.cell[0];x<t.cell[0]+2;x++)for(let y=t.cell[1];y<t.cell[1]+2;y++){
-    const id=x+","+y;
-    assert.ok(!supports.has(id),id);
-    assert.ok(!occupied.has(id)||occupied.get(id).level-occupied.get(id).drop>=t.h,id);
-    supports.add(id);
+    const stack=occupied.get(x+","+y)||[];
+    if(t.base)assert.ok(stack.some(p=>p.bearing&&p.level+2===t.base));
+    for(const p of stack)assert.ok(p.level-p.drop>=t.h||p.level+2<=t.base);
+    for(let z=t.base;z<t.h;z++){
+      const key=[x,y,z].join();
+      assert.ok(!supports.has(key));supports.add(key);
+    }
   }
 }
 const required=new Set();
-for(const {cell:[x,y],h} of plan.towers)for(let z=0;z<h;z++)
+for(const {cell:[x,y],h,base} of plan.towers)for(let z=base;z<h;z++)
   for(let i=0;i<2;i++)for(let j=0;j<2;j++)required.add([x+i,y+j,z].join());
 const used={};
 for(const b of plan.supports.blocks){
@@ -72,20 +82,22 @@ for(const style of ["kurvenreich","rasant"]){
   assert.notDeepEqual(variant.used,plan.used);
 }
 assert.ok(!generateAny("gross","gemischt",inv,"43",{...options,plates:0}).ok);
-assert.ok(!generateAny("gross","gemischt",inv,"43",{...options,limits:{...options.limits,terminal:{max:7}}}).ok);
-const model=trackModel(plan);
-assert.equal(model.supports.length,plan.bricks);
-assert.equal(model.routes.length,4);
-assert.ok(model.routes.every(r=>r.length===4 && r.every(e=>e.gates.length===29)));
+assert.ok(!generateAny("gross","gemischt",inv,"43",{...options,limits:{...options.limits,terminal:{max:3}}}).ok);
 const goals=new Set();
-const s=await makeSolver(model);
-for(let i=0;i<4;i++){
-  for(const speed of speeds){
-    const r=s.run(i,speed);
-    console.log(i+1,speed,r.status,r.outlet+1,r.last,r.duration.toFixed(2));
-    assert.equal(r.status,"exit");
-    goals.add(r.outlet);
-  }
+for(const right of [false,true]){
+  const model=trackModel(plan,right);
+  assert.equal(model.supports.length,plan.bricks);
+  assert.equal(model.routes.length,4);
+  assert.ok(model.routes.every(r=>r.length===6 && r.every(e=>e.gates.length+1>=plan.stats.min)));
+  const s=await makeSolver(model);
+  let passed=0;
+  try{
+    for(let i=0;i<4;i++)for(const speed of speeds){
+      const r=s.run(i,speed);
+      console.log(right?"rechts":"links",i+1,speed,r.status,r.outlet+1,r.last,r.duration.toFixed(2));
+      if(r.status==="exit"){goals.add(r.outlet);passed++;}
+    }
+  }finally{s.free();}
+  assert.equal(passed,20);
 }
-s.free();
-assert.equal(goals.size,4);
+assert.equal(goals.size,6);

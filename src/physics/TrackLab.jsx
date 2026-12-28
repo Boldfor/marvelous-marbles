@@ -11,13 +11,22 @@ const outcome=r=>r.status==="exit"?"Ziel "+(r.outlet+1):reasons[r.status];
 
 export default function TrackLab({plan,seed}){
   const [data,setData]=useState(null);
+  const [right,setRight]=useState(false);
   useEffect(()=>{
-    try { setData({plan,model:trackModel(plan)}); }
-    catch(e){setData({plan,error:e.message});}
-  },[plan]);
-  if(data?.plan!==plan) return <p>Baue das Physikmodell …</p>;
+    try { setData({plan,right,model:trackModel(plan,right)}); }
+    catch(e){setData({plan,right,error:e.message});}
+  },[plan,right]);
+  if(data?.plan!==plan||data.right!==right) return <p>Baue das Physikmodell …</p>;
   if(data.error) return <p role="alert">{data.error}</p>;
-  return <Session model={data.model} name={plan.name} seed={seed}/>;
+  return <>
+    {plan.used?.switch>0&&<label className="block p-3 bg-orange-50 rounded-xl">Feste Stellung aller Weichen
+      <select className="mx-3 p-1 rounded" value={Number(right)} onChange={e=>setRight(e.target.value==="1")}>
+        <option value="0">Links</option><option value="1">Rechts</option>
+      </select>
+      <span className="text-sm">Vereinfachte Kurve mit Gefälle. Die Kippmechanik wird noch nicht simuliert.</span>
+    </label>}
+    <Session key={String(right)} model={data.model} name={plan.name} seed={seed}/>
+  </>;
 }
 
 function Session({model,name,seed}){

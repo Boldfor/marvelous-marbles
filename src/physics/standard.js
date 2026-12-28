@@ -8,7 +8,7 @@ export const samples=Object.fromEntries(["s2","s4","s8","r2","r4","r8","c2r","c2
 
 // Sweep a U-section along an arc-length parameterized centreline in mm.
 // The short curves are centred on the inner corner of a two-stud block.
-export function standard(key,tunnel=key==="tunnel",definition){
+export function standard(key,tunnel=key==="tunnel",definition,shift=0){
   const piece=definition||data.pieces[key==="tunnel"?"s4":key];
   const size=piece.blk[2]*pitch;
   const drop=piece.drop*rise;
@@ -55,7 +55,8 @@ export function standard(key,tunnel=key==="tunnel",definition){
       const roof=[[-16,32],[16,32],[16,13]];
       for(let i=0;i<=24;i++)roof.push([14*Math.cos(i*Math.PI/24),13+14*Math.sin(i*Math.PI/24)]);
       roof.push([-16,13]);
-      sweep(roof,.5-24/length,.5+24/length,32);
+      const center=.5+shift*pitch/length;
+      sweep(roof,center-24/length,center+24/length,32);
     }
     point(...frame(0)([0,0]),2,"in");
     point(...frame(1)([0,0]),turn?2:curve?(left?3:1):0,"out");

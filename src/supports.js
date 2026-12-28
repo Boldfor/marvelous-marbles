@@ -15,6 +15,7 @@ export function brickStock(counts){
 // The flat underside of a slide rests on its lower level. Keep the
 // existing route and bridge bearings, including the four-stud support pads.
 function bearings(plan){
+  if(plan.network?.layered)return plan.towers;
   const bottoms=new Map();
   for(const p of plan.pieces){
     if(p.def.shape==="network")continue;
@@ -68,7 +69,7 @@ function bearings(plan){
 // Alternate runs across layers to tie adjacent columns and plate seams.
 export function pack(towers,stock,min=0,max=Infinity){
   const all=[];
-  for(const {cell:[x,y],h} of towers)for(let z=0;z<h;z++)all.push({x,y,z});
+  for(const {cell:[x,y],h,base=0} of towers)for(let z=base;z<h;z++)all.push({x,y,z});
   const key=(x,y,z)=>x+','+y+','+z;
   const keys=all.map(p=>key(p.x,p.y,p.z));
   const sites=new Map(keys.map((k,i)=>[k,i]));

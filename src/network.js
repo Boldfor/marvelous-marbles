@@ -46,7 +46,7 @@ export function networkPlan(part, stock, limits, grid, defs, rng, options, style
   const edges=routes.filter(r=>ports[r.from].role==="in"&&ports[r.to].role==="out")
     .map(r=>({...r,inlet:inputs.findIndex(p=>p.id===r.from)+1,outlet:outputs.findIndex(p=>p.id===r.to)+1}));
   const formats=brickStock(options?.counts);
-  if(options?.multi) return multilevel({formats,part,inputs,outputs,edges,hub,cap,need,limits,defs,rng,style,grid,plates:options.plates});
+  if(options?.multi) return multilevel({formats,wr6Stock:stock.wr6,part,inputs,outputs,edges,hub,cap,need,limits,defs,rng,style,grid,plates:options.plates});
   for(let attempt=0;attempt<160;attempt++){
     const pieces=[],towers=[],used={[part.id]:1},occupied=new Set();
     function place(piece,first=false) {

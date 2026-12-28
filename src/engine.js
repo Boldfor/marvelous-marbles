@@ -1,4 +1,5 @@
 import {brickStock,fitSupports} from "./supports.js";
+import {woven} from "./woven.js";
 import { networkPlan } from "./network.js";
 /* ============================================================
    Hubelino Bahn-Generator
@@ -233,7 +234,18 @@ function generate(sizeKey, styleKey, stock, seedStr, options = {}) {
   const P = SIZES[sizeKey];
   const hubs = options.parts?.filter(p => p.shape === "network") || [];
   const hub = hubs.find(p => options.limits?.[p.id]?.min > 0);
-  if(options.multi && !hub) return {error:"Setze bei einem Druckteil mit Verzweigungen das Minimum auf 1."};
+  if(options.multi && !hub){
+    const limits=options.limits||{};
+    const cap=k=>Math.min(stock[k]||0,limits[k]?.max??Infinity);
+    const need=k=>limits[k]?.min||0;
+    if(!cap("switch")||!cap("kugeln"))return {error:"Für Mehrstöckig eine Weiche und Kugel erlauben oder ein verzweigtes Druckteil als Pflichtteil wählen."};
+    const plan=woven({formats:brickStock(options.counts),wr6Stock:stock.wr6,part:{id:"switch",name:"Weichenbahn"},
+      inputs:[{xy:[0,1],dir:2,level:1}],outputs:[{xy:[1,0],dir:3,level:0},{xy:[1,2],dir:1,level:0}],
+      edges:[1,2].map(outlet=>({inlet:1,outlet,path:[]})),hub:{factory:true,bw:2,bh:2,level:1},
+      cap,need,limits,defs:D,rng,style:styleKey,grid:P.grid,plates:options.plates});
+    return plan||{error:"Keine passende Weichenbahn gefunden. Prüfe Stückzahlen und verfügbare Grundplatten."};
+  }
+  if(!options.multi&&options.limits?.switch?.min)return {error:"Bitte für Weichen die Option Mehrstöckig aktivieren."};
   if (!hub && hubs.length && rng()<0.4) {
     const candidate=pickR(rng,hubs);
     const plan=networkPlan(candidate,stock,options.limits||{},P.grid,D,rng,options,styleKey);

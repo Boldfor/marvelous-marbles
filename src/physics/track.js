@@ -6,21 +6,23 @@ export const speeds=[.2,.35,.5,.65,.8];
 
 // Build one static collision mesh. Sensors only observe crossings, never
 // constrain the ball or transfer its velocity between components.
-export function trackModel(plan){
+export function trackModel(plan,right=false){
   const [left,top,w,h]=plan.bbox;
   const groups=[],chunks=[],entries=[],exits=[],gates=[];
   let count=0,height=0,hub;
-  for(const [index,p] of plan.pieces.entries()){
+  for(const [index,original] of plan.pieces.entries()){
+    const p=right&&original.fork?{...original,...original.fork}:original;
     const d=p.def,network=d.shape==="network";
     const bottom=network?(p.base||0)*rise:(p.level-p.drop)*rise;
     const [a,b]=directions[p.dir];
     const gate=(pt,dir,z)=>({x:(pt[0]-left)*pitch,y:(pt[1]-top)*pitch,z,dir,index});
+    if(p.factory)hub=index;
     if(network) hub=index;
     else {
       const entry=gate(p.entry,p.dir,p.level*rise+floor);
       gates[index]=entry;
-      if(p.k==="start"||(p.inlet&&!plan.network.plates)){
-        const dist=p.k==="start"?14:0;
+      if(p.k==="start"||p.openStart||(p.inlet&&!plan.network.plates)){
+        const dist=p.k==="start"||p.openStart?14:0;
         entries.push({...entry,x:entry.x+a*dist,y:entry.y+b*dist,role:"in",dir:(p.dir+2)%4});
       }
       if(p.k==="end") exits.push({...entry,x:entry.x+a*16,y:entry.y+b*16,role:"out"});
@@ -35,7 +37,7 @@ export function trackModel(plan){
       y=(p.oy-top+b*d.offset[0]+a*d.offset[1])*pitch;
     } else {
       const key=d.shape||p.k;
-      const model=standard(key,!!p.tunnel,d);
+      const model=standard(key,!!p.tunnel,d,p.shift);
       raw=model.mesh;
       x=(p.entry[0]-left)*pitch+b*model.sockets[0].y;
       y=(p.entry[1]-top)*pitch-a*model.sockets[0].y;
@@ -62,7 +64,7 @@ export function trackModel(plan){
     const [x,y]=last.exitPt;
     const port={x:(x-left)*pitch,y:(y-top)*pitch,z:(last.level-last.drop)*rise+floor,dir:last.next,index:hub};
     return [{goal:j,gates:[...approach.slice(1),port,
-      ...gates.filter((g,k)=>plan.pieces[k].outlet===j+1)]}];
+      ...gates.filter((g,k)=>!plan.pieces[k].factory&&(plan.pieces[k].goals?.includes(j+1)||plan.pieces[k].outlet===j+1))]}];
   }));
   const supports=plan.supports?.blocks.map(b=>({
     x:(b.x-left+b.w/2)*pitch,y:(b.y-top+b.h/2)*pitch,z:(b.z+.5)*rise,
