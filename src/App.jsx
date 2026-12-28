@@ -104,6 +104,8 @@ export default function App() {
     return () => { active = false; };
   }, [parts]);
   const [limits, setLimits] = useState(saved?.limits || {});
+  const [multi,setMulti]=useState(!!saved?.multi);
+  const plates=Object.entries(counts).reduce((n,[id,qty])=>n+qty*(PRESETS[id]?.plates||0),0);
   const [seed, setSeed] = useState(saved?.seed || newSeed());
   const [selectedPart,selectPart]=useState("");
   const [tab, setTab] = useState("plan");
@@ -129,8 +131,8 @@ export default function App() {
     setEl(Math.max(5, Math.min(88, elNow + dEl)));
   };
   useEffect(() => {
-    saveState({ size, style, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId });
-  }, [size, style, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId]);
+    saveState({ size, style, multi, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId });
+  }, [size, style, multi, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId]);
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(""), 3000);
@@ -138,13 +140,13 @@ export default function App() {
   }, [flash]);
 
   const [searching,setSearching]=useState(false);
-  const settings=useMemo(()=>({size,style,inv,parts:usable,limits}),[size,style,inv,usable,limits]);
+  const settings=useMemo(()=>({size,style,inv,parts:usable,limits,multi,plates}),[size,style,inv,usable,limits,multi,plates]);
   const genPlan = useMemo(() => {
     if(parts.some(p=>p.dims && !p.mesh && !p.restoreFailed)) return {error:"Druckteile werden lokal eingelesen …"};
     if(parts.some(p=>(p.pending || p.restoreFailed) && limits[p.id]?.min>0)) return {error:"Ein Pflichtteil ist noch nicht planbar. Prüfe den Import unter Mein Bestand."};
-    try { return generateAny(size, style, inv, seed, { limits, parts: usable }); }
+    try { return generateAny(size, style, inv, seed, { limits, parts: usable, multi, plates }); }
     catch (e) { return { error: "Unerwarteter Fehler: " + e.message }; }
-  }, [size, style, inv, parts, limits, seed]);
+  }, [size, style, inv, parts, limits, seed, multi, plates]);
   const modelPlans = useMemo(() => MODELS.map((m) => {
     try { return { model: m, plan: buildModelPlan(m) }; }
     catch (e) { return { model: m, plan: { error: "Unerwarteter Fehler: " + e.message } }; }
@@ -161,7 +163,7 @@ export default function App() {
 
   const verdict = (v) => {
     if (!plan.ok || activeModel) return;
-    setHistory([{ name: plan.name, seed, size, style, parts, limits, inv, counts,extras, verdict: v, ts: Date.now() }, ...history].slice(0, 30));
+    setHistory([{ name: plan.name, seed, size, style, parts, limits, inv, multi, counts,extras, verdict: v, ts: Date.now() }, ...history].slice(0, 30));
     setFlash(v === "ok" ? "Toll! Die Bahn ist im Verlauf gespeichert, ihr könnt sie dort wieder öffnen." : "Notiert! Die Bahn ist im Verlauf gespeichert.");
   };
 
@@ -229,6 +231,12 @@ export default function App() {
               </label>
             </div>
           </div>
+          {(multi||usable.some(p=>p.shape==="network"))&&<div className="w-full flex items-center flex-wrap gap-3 border-t pt-3">
+            <label className="font-bold text-sm flex gap-2 items-center">
+              <input type="checkbox" checked={multi} onChange={e=>setMulti(e.target.checked)}/>Mehrstöckig
+            </label>
+            <span className="text-xs text-slate-600">Für verzweigte Druckteile mit Minimum 1. Klein, Mittel und Groß nutzen bis zu 1, 2 und 3 große Grundplatten.</span>
+          </div>}
         </div>
         ) : (
         <div className="bg-white rounded-2xl shadow p-4 flex flex-wrap gap-3 items-center">
@@ -302,6 +310,7 @@ export default function App() {
                 )}
               </div>
               <div className="flex flex-wrap gap-2 mb-4 text-xs">
+                {plan.network?.plates&&<Chip>{plan.network.plates} × 20 × 28 Noppen</Chip>}
                 <Chip tone="bg-amber-100 text-amber-800">{plan.pieces.length} Bauteile</Chip>
                 <Chip tone="bg-amber-100 text-amber-800">Start: Ebene {plan.startLevel} ({plan.startLevel} Bausteine hoch)</Chip>
                 <Chip tone="bg-amber-100 text-amber-800">{plan.stats.turns} Kurven &amp; Kehren</Chip>
@@ -372,9 +381,10 @@ export default function App() {
                   {plan.network.edges.map((edge,i)=><option key={i} value={i}>Einlauf {edge.inlet} → Ziel {edge.outlet}</option>)}
                 </select>
               </label>
-              Platzbedarf mit Rand: {plan.bbox[2]} × {plan.bbox[3]} Noppen. Starte die Kugel an einer Einlaufrutsche.
+              {plan.network.plates?<p>Lege {plan.network.plates} große Grundplatten mit den langen Kanten aneinander. Die Fläche misst {plan.bbox[2]} × {plan.bbox[3]} Noppen. Starte an einem der Startstücke. Prüfe die Stützen vor dem Aufbau auf passende Steinform und Stabilität.</p>:
+              <p>Platzbedarf mit Rand: {plan.bbox[2]} × {plan.bbox[3]} Noppen. Starte die Kugel an einer Einlaufrutsche.</p>}
               Die Analyse findet {plan.network.edges.length} mögliche Verbindungen. Welche die Kugel nimmt, zeigt erst der echte Versuch.
-              Zum Ausschließen unter „Mein Bestand“ das Minimum löschen und Maximum 0 setzen.
+              {plan.network.plates?"Für den einfachen Aufbau „Mehrstöckig“ abwählen.":"Zum Ausschließen unter „Mein Bestand“ das Minimum löschen und Maximum 0 setzen."}
             </div> : (            <div className="bg-white rounded-2xl shadow p-5">
               <h3 className="font-bold mb-2">Höhenprofil</h3>
               <Profile plan={plan} />
@@ -483,7 +493,7 @@ export default function App() {
               <h3 className="font-bold mb-2">So baut ihr die „{plan.name}“</h3>
               <ol className="list-decimal ml-5 text-sm space-y-1 text-slate-600">
                 <li>Sucht euch die Teile aus der Stückliste zusammen (Tab Stückliste).</li>
-                <li>{plan.network ? "Baut die Ausläufe mit Zielen. Setzt das Druckteil dazwischen und stützt die Einlaufrutschen ab." : "Baut zuerst alle Stütztürme. Steckt dann die Bahnelemente der Reihe nach, vom Start zum Ziel."}</li>
+                <li>{plan.network?.plates ? "Baut zuerst die unteren Ausläufe. Setzt das Druckteil auf seine Stützen und verbindet dann die oberen Einläufe. Lasst unter den Brücken Platz für die unteren Rinnen." : plan.network ? "Baut die Ausläufe mit Zielen. Setzt das Druckteil dazwischen und stützt die Einlaufrutschen ab." : "Baut zuerst alle Stütztürme. Steckt dann die Bahnelemente der Reihe nach, vom Start zum Ziel."}</li>
                 <li>Die Positionsangabe zeigt, wo das Teil liegt: Spalte = Buchstabe (von links), Reihe = Zahl (von oben). Klickt eine Schritt-Karte an, dann zeigt die 3D-Ansicht oben das Teil orange hervorgehoben und die bisher gebaute Bahn.</li>
                 {!plan.network && <li>Zuletzt Tunneldächer aufstecken, Kugel aufs Startstück, los geht's!</li>}
               </ol>
@@ -541,9 +551,9 @@ export default function App() {
                       </span>
                     </div>
                     <div className="text-xs text-slate-600 space-y-0.5">
-                      <div>📍 Position: <b>{ref([p.ox, p.oy])}</b></div>
+                      <div>📍 Position{plan.network?.plates?" (links oben)":""}: <b>{ref(plan.network?.plates?[p.bx,p.by]:[p.ox, p.oy])}</b></div>
                       {!isEnd ? <div>🧭 Ausrichtung: <b>{DIRWORD[p.dir]}</b></div> : null}
-                      <div>📶 Ebene: <b>{p.drop ? p.level + " → " + (p.level - p.drop) : "" + p.level}</b></div>
+                      <div>📶 Ebene: <b>{p.base ? "Druckteil auf Ebene "+p.base : p.drop ? p.level + " → " + (p.level - p.drop) : "" + p.level}</b></div>
                       {p.tunnel ? <div className="text-blue-700 font-semibold">🚇 Danach das Tunneldach aufstecken!</div> : null}
                     </div>
                   </div>
@@ -657,7 +667,7 @@ export default function App() {
                       <div className="text-xs text-slate-400">{SIZES[h.size]?.label || h.size} · Code <span className="font-mono">{h.seed}</span> · {new Date(h.ts).toLocaleDateString("de-DE")}</div>
                     </div>
                     <button
-                      onClick={() => { if (h.inv) { setParts(h.parts || []); setInventory(restoreInventory(h)); setLimits(h.limits || {}); } setSize(h.size); setStyle(h.style || "gemischt"); setSeed(h.seed); setModelId(null); setTab("plan"); }}
+                      onClick={() => { if (h.inv) { setParts(h.parts || []); setInventory(restoreInventory(h)); setLimits(h.limits || {}); } setMulti(!!h.multi); setSize(h.size); setStyle(h.style || "gemischt"); setSeed(h.seed); setModelId(null); setTab("plan"); }}
                       className="rounded-full bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3.5 py-2">
                       Nochmal bauen
                     </button>

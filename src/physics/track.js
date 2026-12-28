@@ -12,19 +12,19 @@ export function trackModel(plan){
   let count=0,height=0,hub;
   for(const [index,p] of plan.pieces.entries()){
     const d=p.def,network=d.shape==="network";
-    const bottom=network?0:(p.level-p.drop)*rise;
+    const bottom=network?(p.base||0)*rise:(p.level-p.drop)*rise;
     const [a,b]=directions[p.dir];
     const gate=(pt,dir,z)=>({x:(pt[0]-left)*pitch,y:(pt[1]-top)*pitch,z,dir,index});
     if(network) hub=index;
     else {
       const entry=gate(p.entry,p.dir,p.level*rise+floor);
       gates[index]=entry;
-      if(p.k==="start"||p.inlet){
-        const dist=p.inlet?0:14;
+      if(p.k==="start"||(p.inlet&&!plan.network.plates)){
+        const dist=p.k==="start"?14:0;
         entries.push({...entry,x:entry.x+a*dist,y:entry.y+b*dist,role:"in",dir:(p.dir+2)%4});
       }
       if(p.k==="end") exits.push({...entry,x:entry.x+a*16,y:entry.y+b*16,role:"out"});
-      if(p.inlet) gates[index]=gate(p.exitPt,p.dir,bottom+floor);
+
     }
     let raw,x,y,dir=p.dir;
     if(d.offset){
@@ -57,7 +57,11 @@ export function trackModel(plan){
   const routes=entries.map((s,i)=>exits.flatMap((e,j)=>{
     if(!plan.network) return [{goal:j,gates:gates.slice(1)}];
     if(!plan.network.edges.some(edge=>edge.inlet===i+1&&edge.outlet===j+1)) return [];
-    return [{goal:j,gates:[{...gates[s.index],index:hub},
+    const approach=gates.filter((g,k)=>plan.pieces[k].inlet===i+1);
+    const last=plan.pieces[approach.at(-1).index];
+    const [x,y]=last.exitPt;
+    const port={x:(x-left)*pitch,y:(y-top)*pitch,z:(last.level-last.drop)*rise+floor,dir:last.next,index:hub};
+    return [{goal:j,gates:[...approach.slice(1),port,
       ...gates.filter((g,k)=>plan.pieces[k].outlet===j+1)]}];
   }));
   return {mesh,dims:[w*pitch,h*pitch,height],groups,sockets:[...entries,...exits],routes};

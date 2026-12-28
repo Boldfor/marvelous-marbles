@@ -173,3 +173,23 @@ weder, dass alle Ziele erreicht werden, noch einen funktionierenden Aufbau.
 
 Optionaler Test mit der lokal vorliegenden 3MF-Datei für vier Starts und
 drei Varianten über `node scripts/check-selection.mjs /pfad/zu/Swirl.3mf`.
+
+### Mehrstöckige Bahnen mit verzweigten Druckteilen
+
+Nach dem Import eines verzweigten Modells unter **Mein Bestand** auf
+**Einbauen** klicken und **Mehrstöckig** aktivieren. Der Modus plant für
+jeden Eingang ein Startstück und für jeden Ausgang ein Ziel. Klein, Mittel
+und Groß verwenden bis zu eine, zwei und drei große Platten mit jeweils
+20 × 28 Noppen in einer Reihe. Der Stil beeinflusst Kurven und Gefälle.
+Die bisherige Planung bleibt bei deaktivierter Option erhalten.
+
+Die Zweige wachsen von den Anschlüssen aus. Die oberen Strecken können
+untere Rinnen auf langen Geraden überspannen. Beide Brückenenden bleiben
+frei für Stützen. Die Planung schätzt die benötigten Steinlagen mit 2 × 2
+Auflagen. Die tatsächliche Verteilung der Steinformate, die Klemmung am
+Druckteil und die Kippsicherheit müssen beim Aufbau geprüft werden.
+
+Beispiel mit Maxi und Mega, je einmal, ohne Bestandskorrekturen, mit
+Swirl als einzigem Pflichtteil, Groß, Gemischt, Mehrstöckig und Code
+`43`. Der optionale Test `node scripts/check-multilevel.mjs /pfad/zu/Swirl.3mf`
+prüft auch Anschlüsse, Belegung und die 20 vollständigen Kugelläufe.

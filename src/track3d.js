@@ -278,19 +278,32 @@ function buildTower(t, mat) {
 function buildPlate(plan) {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color: "#008D36", roughness: 0.85 });
-  const m = 0.6;
+  const m = plan.network?.plates ? 0 : 0.6;
   const [x0, y0, w, h] = plan.bbox;
   const pw = w + 2 * m, ph = h + 2 * m;
   const plate = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, 0.35), mat);
   plate.position.set(x0 + w / 2, y0 + h / 2, -0.175);
   plate.receiveShadow = true;
   g.add(plate);
+  if(plan.network?.plates){
+    for(let i=1;i<plan.network.plates;i++){
+      const seam=new THREE.Mesh(new THREE.BoxGeometry(.07,h,.02),
+        new THREE.MeshStandardMaterial({color:"#064e3b"}));
+      seam.position.set(20*i,h/2,0);
+      g.add(seam);
+    }
+  }
   /* bebaute Zellen auf Ebene 0 */
   const occ = new Set();
+  if(plan.network?.plates)for(const t of plan.towers)for(let x=0;x<t.width;x++)for(let y=0;y<t.width;y++)
+    occ.add((t.cell[0]+x)+","+(t.cell[1]+y));
   for (const p of plan.pieces) {
     const bottom = p.level - p.drop;
     if (bottom > 0) continue;
-    const f = DIRS[p.dir], r = RGT[p.dir];
+    if(plan.network?.plates){
+      for(let x=p.bx;x<p.bx+p.bw;x++)for(let y=p.by;y<p.by+p.bh;y++)occ.add(x+","+y);
+      continue;
+    }
     const bx = p.def.blk[0], by = p.def.blk[1], bw = p.def.blk[2], bh = p.def.blk[3];
     for (let lx = 0; lx < bw; lx++) for (let ly = 0; ly < bh; ly++) {
       const c = tp([bx + lx, by + ly], p.dir, [p.ox, p.oy]);
@@ -346,7 +359,7 @@ export function buildTrack(plan, opts) {
       geometry.computeVertexNormals();
       const mesh = new THREE.Mesh(geometry, mat);
       mesh.scale.set(1/pitch,1/pitch,1/pitch);
-      mesh.position.set(p.bx+p.def.offset[0],p.by+p.def.offset[1],0);
+      mesh.position.set(p.bx+p.def.offset[0],p.by+p.def.offset[1],(p.base||0)*LH);
       g.add(mesh);
     } else {
       const { pts, total } = samplePath(p);
@@ -399,7 +412,7 @@ export function buildTrack(plan, opts) {
     /* Terminals: Kugel startet im Startstueck-Center, endet im Becher */
     if (p.k === "start") {
       const q = new THREE.Vector3(p.bx + p.bw / 2, p.by + p.bh / 2, p.level * LH + BODY_TOP + MARBLE_R);
-      marblePts.push(q, q.clone().add(new THREE.Vector3(0.9, 0, 0)));
+      marblePts.push(q, q.clone().add(new THREE.Vector3(0.9*DIRS[p.dir][0], 0.9*DIRS[p.dir][1], 0)));
       marbleIdx.push(index, index);
     }
     if (p.k === "end") {
@@ -421,7 +434,7 @@ export function buildTrack(plan, opts) {
     });
     append(p=>p.inlet===edge.inlet);
     for(const [x,y,z] of edge.path) {
-      points.push(new THREE.Vector3(x+hub.bx,y+hub.by,z/pitch));
+      points.push(new THREE.Vector3(x+hub.bx,y+hub.by,z/pitch+(hub.base||0)*LH));
       indices.push(hubIndex);
     }
     append(p=>p.outlet===edge.outlet);

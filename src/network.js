@@ -1,3 +1,4 @@
+import {multilevel} from "./multilevel.js";
 const dirs=[[1,0],[0,1],[-1,0],[0,-1]];
 const move=([x,y],dir,n)=>[x+dirs[dir][0]*n,y+dirs[dir][1]*n];
 
@@ -21,7 +22,7 @@ function element(k,def,start,dir,level,label) {
     len:def.len,drop:def.drop,label,entry:start,exitPt:end,path,next};
 }
 
-export function networkPlan(part, stock, limits, grid, defs, rng) {
+export function networkPlan(part, stock, limits, grid, defs, rng, options, style) {
   const fail=error=>({error});
   const cap=k=>Math.min(stock[k]??0,limits[k]?.max??Infinity);
   const need=k=>limits[k]?.min??0;
@@ -43,6 +44,7 @@ export function networkPlan(part, stock, limits, grid, defs, rng) {
   const port=p=>[left+p.xy[0],top+p.xy[1]];
   const edges=routes.filter(r=>ports[r.from].role==="in"&&ports[r.to].role==="out")
     .map(r=>({...r,inlet:inputs.findIndex(p=>p.id===r.from)+1,outlet:outputs.findIndex(p=>p.id===r.to)+1}));
+  if(options?.multi) return multilevel({part,inputs,outputs,edges,hub,cap,need,limits,defs,rng,style,grid,plates:options.plates});
   for(let attempt=0;attempt<160;attempt++){
     const pieces=[],towers=[],used={[part.id]:1},occupied=new Set();
     function place(piece,first=false) {

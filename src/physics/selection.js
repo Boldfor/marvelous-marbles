@@ -4,12 +4,12 @@ import {trackModel,speeds} from "./track.js";
 
 // Keep the same network and number of starts so a simple track cannot
 // win by removing a difficult branch. Reproduce each plan by its code.
-export function candidates({size,style,inv,seed,parts,limits}){
+export function candidates({size,style,inv,seed,parts,limits,multi,plates}){
   const found=[],seen=new Set();
   let hub;
   for(let i=0;i<24 && found.length<3;i++){
     const code=i?seed+"-"+i:seed;
-    const plan=generateAny(size,style,inv,code,{parts,limits});
+    const plan=generateAny(size,style,inv,code,{parts,limits,multi,plates});
     if(!plan.ok){
       if(!i) throw Error(plan.error);
       continue;

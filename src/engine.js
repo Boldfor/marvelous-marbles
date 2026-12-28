@@ -232,12 +232,13 @@ function generate(sizeKey, styleKey, stock, seedStr, options = {}) {
   const P = SIZES[sizeKey];
   const hubs = options.parts?.filter(p => p.shape === "network") || [];
   const hub = hubs.find(p => options.limits?.[p.id]?.min > 0);
+  if(options.multi && !hub) return {error:"Setze bei einem Druckteil mit Verzweigungen das Minimum auf 1."};
   if (!hub && hubs.length && rng()<0.4) {
     const candidate=pickR(rng,hubs);
-    const plan=networkPlan(candidate,stock,options.limits||{},P.grid,D,rng);
+    const plan=networkPlan(candidate,stock,options.limits||{},P.grid,D,rng,options,styleKey);
     if(plan.ok) return plan;
   }
-  if (hub) return networkPlan(hub, stock, options.limits, P.grid, D, rng);
+  if (hub) return networkPlan(hub, stock, options.limits, P.grid, D, rng,options,styleKey);
   if (options.parts) options = {...options, parts:options.parts.filter(p => p.shape !== "network")};
   let config;
   try { config = prepare(stock, options, P.level); }
