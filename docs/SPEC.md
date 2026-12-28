@@ -151,35 +151,40 @@ Stützsteine bleiben eine Schätzung, die nur bei einer Mengenvorgabe begrenzt w
 Die fertigen Modelle bleiben unverändert. Für die Wiederholung speichert der Verlauf
 auch Bestand und Grenzen. Eine erfolglose Suche beweist keine Unmöglichkeit.
 
-## Eigene Druckteile im Prototyp
+## Feste Druckteile
 
-Ein direkter HTTPS-Dateilink oder eine lokale Dateiauswahl startet den Import.
-Der Downloadserver muss den Browserzugriff erlauben (CORS). Pro Datei sind
-20 MB zulässig. STL und 3MF mit einem einzelnen Netz werden in Millimetern
-und mit Z nach oben verarbeitet. Die App speichert die Netze lokal in IndexedDB.
-Die Druckteilliste zeigt nur Namen, Planungsstatus und eine Löschaktion.
+Lokale STL-Dateien und einzelne 3MF-Netze werden in Millimetern ausgewertet.
+Direkte HTTPS-Downloads setzen CORS voraus. Das Limit beträgt 20 MB.
+Die Geometrie bleibt in IndexedDB. Name und Dateikennung beeinflussen die
+Klassifikation nicht. Frühere Rohnetze werden beim Laden neu analysiert.
 
-Neue Teile beginnen mit Bestand 1 und sind optional. Für planbare Teile können
-Bestand und Mengenregeln in der bestehenden Tabelle geändert werden. Vorhandene
-manuelle Definitionen bleiben erhalten.
+### Geometrie und Kugelwege
 
-Die automatische Erkennung prüft gerade Rinnen mit 2 Noppen Breite, 2 bis
-24 Noppen Länge und 0 bis 3 Ebenen Gefälle anhand von 13 Querschnitten.
-Die Berechnung verwendet 16 mm Noppenabstand und 19,2 mm je Ebene.
-Unklare Formen bleiben in der Liste und werden von der Planung ausgenommen.
-Eine physische Passform oder der Kugellauf sind damit nicht nachgewiesen.
+Die Grundfläche muss entlang der Achsen liegen und in beiden Richtungen
+2 bis 24 Noppen mit höchstens 2 mm Abweichung messen. Z zeigt nach oben.
+Die App verwendet 16 mm Noppenabstand und 19,2 mm pro Ebene. Sie prüft
+mehrere Querschnitte an möglichen Kanten und zurückgesetzten Anschlüssen.
+Auf dem 2-mm-Raster werden mehrere übereinanderliegende Flächen erfasst.
+Eine virtuelle Kugel mit 23 mm Durchmesser bestimmt den verfügbaren Raum.
+Die Wegsuche toleriert kleine lokale Höhenänderungen. Sie bildet keine
+Geschwindigkeit, Reibung, Stöße, Mechanik oder Ausgangswahrscheinlichkeit ab.
 
-## Testaufbau für einen Vierfachtrichter
+Unter „Anschlüsse prüfen“ können die Rollen verbundener Anschlüsse geändert
+werden. Ohne ermittelten Weg bleibt das Teil außerhalb der Planung.
+Bei mehr als 32 Anschlusskandidaten wird keine automatische Zuordnung versucht.
+Die Passung der Klemmverbindungen und die Tragfähigkeit müssen am Druck
+geprüft werden.
 
-Der Import erkennt die unterstützte Swirl-Geometrie über den SHA-256-Wert
-des normalisierten Dreiecksnetzes. Die App prüft auch bereits in IndexedDB
-gespeicherte Netze beim Laden. Das Netz bleibt auf dem Gerät.
+### Planung
 
-„Testbahn bauen“ setzt die Mindest- und Höchstmenge auf 1. Diese Vorgabe
-wählt einen separaten Aufbau mit vier Einlaufrutschen, vier geraden Ausläufen
-und vier Zielen. Die Kugel startet direkt auf einer Rutsche. Die Ausgänge
-liegen vier Noppen von der Mitte entfernt, die Einläufe am äußeren Rand.
-Die benötigte Fläche mit Rand ist mindestens 16 × 16 Noppen.
-Ohne Mindestmenge bleibt der reguläre Einweg-Generator aktiv.
-Der Aufbau enthält keine Vorhersage des genutzten Ausgangs. Anschlüsse,
-Stützen und Laufverhalten müssen am gebauten Modell geprüft werden.
+Teile mit zwei passenden Randanschlüssen werden in die normale Bahn integriert.
+Bei mehreren oder zurückgesetzten Anschlüssen plant der Generator um ein
+zentrales Druckteil mit separaten Einlaufrutschen und jeweils einem Ziel pro
+aktivem Auslauf. Die Vorschau lässt zwischen gefundenen Wegen umschalten.
+Die Grundfläche wird bei Bedarf um Platz für Zufahrten und Ziele erweitert.
+„Einbauen“ setzt die Menge auf genau eins. Weitere gleichzeitige Pflichtteile
+können die Suche scheitern lassen.
+
+Automatische Prüfungen laufen mit `npm test`. Die optionale Integrationsprüfung
+`node scripts/check-geometry.mjs /pfad/zur/Swirl.3mf` verwendet ein lokales
+Referenzmodell und eine gedrehte Variante. Das Modell ist nicht im Repository.

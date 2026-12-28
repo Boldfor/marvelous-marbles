@@ -1,4 +1,4 @@
-import { swirlPlan } from "./swirl.js";
+import { networkPlan } from "./network.js";
 /* ============================================================
    Hubelino Bahn-Generator
    Zufällige Kugelbahn-Baupläne für euren eigenen Hubelino-Bestand.
@@ -229,9 +229,15 @@ function finalize(r, inv, rng, fixedTunnels, minTunnel = 0) {
 function generate(sizeKey, styleKey, stock, seedStr, options = {}) {
   const rng = mulberry32(hashStr(seedStr));
   const P = SIZES[sizeKey];
-  const hub = options.parts?.find(p => p.shape === "swirl" && options.limits?.[p.id]?.min > 0);
-  if (hub) return swirlPlan(hub, stock, options.limits, P.grid, D, rng);
-  if (options.parts) options = {...options, parts:options.parts.filter(p => p.shape !== "swirl")};
+  const hubs = options.parts?.filter(p => p.shape === "network") || [];
+  const hub = hubs.find(p => options.limits?.[p.id]?.min > 0);
+  if (!hub && hubs.length && rng()<0.4) {
+    const candidate=pickR(rng,hubs);
+    const plan=networkPlan(candidate,stock,options.limits||{},P.grid,D,rng);
+    if(plan.ok) return plan;
+  }
+  if (hub) return networkPlan(hub, stock, options.limits, P.grid, D, rng);
+  if (options.parts) options = {...options, parts:options.parts.filter(p => p.shape !== "network")};
   let config;
   try { config = prepare(stock, options, P.level); }
   catch (e) { return { error: e.message }; }

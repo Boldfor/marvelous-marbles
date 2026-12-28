@@ -5,7 +5,9 @@ export const shapes = {
   c4l: "Links 4×4", c4r: "Rechts 4×4", w6: "Kehre 6×6"
 };
 
-export function printedPart({ id, name, shape, length, drop, extra, mesh }) {
+export function printedPart({ id, name, shape, length, drop, extra, mesh, channel }) {
+  if(channel) return {...channel, inv:id, name, color:"#9333ea", shape, mesh,
+    size:channel.blk.slice(2).join("×"), w:1.6, tun:false, drop, extra};
   if (!/^print_[a-z0-9_-]+$/i.test(id) || !name.trim() || !Object.hasOwn(shapes, shape))
     throw Error("Druckteil braucht eine Kennung, einen Namen und eine gültige Form.");
   const within = (n, low, high) => Number.isInteger(n) && n >= low && n <= high;

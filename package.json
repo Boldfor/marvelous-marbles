@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node scripts/check-tracks.mjs && node scripts/check-limits.mjs && node scripts/check-import.mjs && node scripts/check-swirl.mjs"
+    "test": "node scripts/check-tracks.mjs && node scripts/check-limits.mjs && node scripts/check-import.mjs && node scripts/check-geometry.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

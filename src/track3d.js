@@ -361,13 +361,13 @@ export function buildTrack(plan, opts) {
 
     if (p.k === "start" || p.k === "end") {
       g.add(buildTerminal(p, mat));
-    } else if (p.def.shape === "swirl") {
+    } else if (p.def.shape === "network") {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(p.def.mesh, 3));
       geometry.computeVertexNormals();
       const mesh = new THREE.Mesh(geometry, mat);
       mesh.scale.set(1/16,1/16,1/19.2);
-      mesh.position.set(p.bx+0.5/16,p.by+0.5/16,0);
+      mesh.position.set(p.bx+p.def.offset[0],p.by+p.def.offset[1],0);
       g.add(mesh);
     } else {
       const { pts, total } = samplePath(p);
@@ -375,6 +375,11 @@ export function buildTrack(plan, opts) {
       if (p.def.mesh) {
         geometry = new THREE.BufferGeometry();
         geometry.setAttribute("position", new THREE.BufferAttribute(p.def.mesh.slice(), 3));
+        if (p.def.offset) {
+          geometry.scale(1/16,1/16,1/19.2);
+          geometry.rotateZ(-p.def.forward*Math.PI/2);
+          geometry.translate(p.def.offset[0],p.def.offset[1]-.5,-p.drop);
+        }
         geometry.rotateZ(p.dir * Math.PI / 2);
         geometry.translate(p.ox, p.oy, p.level * LH);
         geometry.computeVertexNormals();
@@ -426,6 +431,22 @@ export function buildTrack(plan, opts) {
     pieceGroups.push(g);
   });
 
+  if(plan.network) {
+    const edge=plan.network.edges[o.routeIndex] || plan.network.edges[0];
+    const hubIndex=plan.pieces.findIndex(p=>p.def.shape==="network");
+    const hub=plan.pieces[hubIndex];
+    const points=[],indices=[];
+    const append=select=>marbleIdx.forEach((index,j)=>{
+      if(select(plan.pieces[index])) {points.push(marblePts[j]); indices.push(index);}
+    });
+    append(p=>p.inlet===edge.inlet);
+    for(const [x,y,z] of edge.path) {
+      points.push(new THREE.Vector3(x+hub.bx,y+hub.by,z/19.2));
+      indices.push(hubIndex);
+    }
+    append(p=>p.outlet===edge.outlet);
+    return {root,pieceGroups,marblePts:points,marbleIdx:indices};
+  }
   return { root, pieceGroups, marblePts, marbleIdx };
 }
 

@@ -14,7 +14,7 @@ import { buildTrack, marbleTrack, MARBLE_R, LH } from "./track3d";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export default function Scene3D({ plan, az = 0, el = 28, zoom = 1, marble = true, showTowers = true, upto, hl, mini = false }) {
+export default function Scene3D({ plan, routeIndex=0, az = 0, el = 28, zoom = 1, marble = true, showTowers = true, upto, hl, mini = false }) {
   const host = useRef(null);
   const state = useRef({}).current;
 
@@ -109,7 +109,7 @@ export default function Scene3D({ plan, az = 0, el = 28, zoom = 1, marble = true
       state.scene.remove(state.group);
       disposeGroup(state.group);
     }
-    const built = buildTrack(plan, { showTowers });
+    const built = buildTrack(plan, { showTowers, routeIndex });
     /* Engine-Frame (z hoch) -> three-Frame (y hoch) */
     built.root.rotation.x = -Math.PI / 2;
     state.scene.add(built.root);
@@ -128,7 +128,7 @@ export default function Scene3D({ plan, az = 0, el = 28, zoom = 1, marble = true
     state.center = new THREE.Vector3(x0 + w / 2, plan.startLevel * LH / 2, y0 + h / 2)
       .applyAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
     state.baseDist = Math.max(w, h, plan.startLevel * LH) * 1.55 + 6;
-  }, [plan, showTowers, state]);
+  }, [plan, showTowers, state, routeIndex]);
 
   /* Distanz-Ende des Kugelpfads fuer den aktuellen Baustand */
   const builtDist = (endIdx) => {

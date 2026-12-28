@@ -1,5 +1,5 @@
-import { recognizeSwirl, swirlRow } from "./swirl";
-import { meshStore } from "./importPart";
+import { networkRow } from "./network";
+import { meshStore, restorePart } from "./importPart";
 import PrintEditor from "./PrintEditor";
 import { printedPart } from "./planning";
 import Quantities from "./Quantities";
@@ -77,8 +77,8 @@ export default function App() {
   const [presetId, setPresetId] = useState(initialPresetId);
   const [inv, setInv] = useState(saved?.inv || (PRESETS[initialPresetId] || PRESETS.maxi213).inv);
   const [parts, setParts] = useState(saved?.parts || []);
-  const usable = useMemo(() => parts.filter(p => !p.pending), [parts]);
-  const rows = [...PIECE_ROWS, ...usable.map(p => p.shape === "swirl" ? swirlRow(p) : printedPart(p))];
+  const usable = useMemo(() => parts.filter(p => !p.pending && (!p.dims || p.mesh)), [parts]);
+  const rows = [...PIECE_ROWS, ...usable.map(p => p.shape === "network" ? networkRow(p) : printedPart(p))];
   useEffect(() => {
     let active = true;
     const missing = parts.filter(p => !p.mesh && p.dims && !p.restoreFailed);
@@ -86,7 +86,7 @@ export default function App() {
     Promise.all(missing.map(async p => {
       try {
         const mesh = await meshStore(p.id);
-        if (mesh) return await recognizeSwirl({...p, mesh});
+        if (mesh) return restorePart(p,mesh);
       } catch {}
       return {...p, restoreFailed:true};
     })).then(results => {
@@ -106,6 +106,7 @@ export default function App() {
   const [history, setHistory] = useState(saved?.history || []);
   const [flash, setFlash] = useState("");
   const [modelId, setModelId] = useState(saved?.modelId || null);
+  const [routeIndex,setRouteIndex]=useState(0);
   const [stepSel, setStepSel] = useState(0);
 
   const P = PERSP[persp] || PERSP.anleitung;
@@ -127,6 +128,8 @@ export default function App() {
   }, [flash]);
 
   const genPlan = useMemo(() => {
+    if(parts.some(p=>p.dims && !p.mesh && !p.restoreFailed)) return {error:"Druckteile werden lokal eingelesen …"};
+    if(parts.some(p=>(p.pending || p.restoreFailed) && limits[p.id]?.min>0)) return {error:"Ein Pflichtteil ist noch nicht planbar. Prüfe den Import unter Mein Bestand."};
     try { return generateAny(size, style, inv, seed, { limits, parts: usable }); }
     catch (e) { return { error: "Unerwarteter Fehler: " + e.message }; }
   }, [size, style, inv, parts, limits, seed]);
@@ -137,7 +140,7 @@ export default function App() {
   const activeEntry = modelPlans.find((e) => e.model.id === modelId) || null;
   const activeModel = activeEntry ? activeEntry.model : null;
   const plan = activeEntry ? activeEntry.plan : genPlan;
-  useEffect(() => { setStepSel(0); }, [plan]);
+  useEffect(() => { setStepSel(0); setRouteIndex(0); }, [plan]);
   const invView = activeModel && PRESETS[activeModel.set] ? PRESETS[activeModel.set].inv : inv;
   useEffect(() => { setUpto3d(null); }, [plan]);
 
@@ -209,7 +212,7 @@ export default function App() {
               <input value={seed} onChange={(e) => setSeed(e.target.value || "x")}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono w-28 bg-white" />
               <label className="flex items-center gap-1.5 text-sm text-slate-600 select-none cursor-pointer">
-                <input type="checkbox" disabled={plan.swirl} checked={marbleOn && !plan.swirl} onChange={(e) => setMarbleOn(e.target.checked)} />
+                <input type="checkbox" checked={marbleOn} onChange={(e) => setMarbleOn(e.target.checked)} />
                 🟡 Kugel
               </label>
             </div>
@@ -224,7 +227,7 @@ export default function App() {
             <div className="text-xs text-slate-400 mt-0.5">Passend für: {PRESETS[activeModel.set]?.label}</div>
           </div>
           <label className="flex items-center gap-1.5 text-sm text-slate-600 select-none cursor-pointer">
-            <input type="checkbox" disabled={plan.swirl} checked={marbleOn && !plan.swirl} onChange={(e) => setMarbleOn(e.target.checked)} />
+            <input type="checkbox" checked={marbleOn} onChange={(e) => setMarbleOn(e.target.checked)} />
             🟡 Kugel
           </label>
           <button onClick={() => setTab("models")}
@@ -274,7 +277,7 @@ export default function App() {
             <div className="bg-white rounded-2xl shadow p-5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
                 <h2 className="text-xl font-extrabold">„{plan.name}“</h2>
-                {plan.swirl ? <Chip>Testbahn · 4 Einläufe und 4 Ziele</Chip> : <><Chip tone="bg-emerald-100 text-emerald-700"><Stars v={plan.stats.fun} /> Spannung</Chip>
+                {plan.network ? <Chip>Einläufe {plan.network.inputs} · Ziele {plan.network.outputs}</Chip> : <><Chip tone="bg-emerald-100 text-emerald-700"><Stars v={plan.stats.fun} /> Spannung</Chip>
                 <Chip tone="bg-sky-100 text-sky-700">Schwierigkeit: <Stars v={plan.stats.diff} /></Chip></>}
                 {activeModel ? (
                   <Chip tone="bg-sky-100 text-sky-700">Set: {PRESETS[activeModel.set]?.label}</Chip>
@@ -319,7 +322,7 @@ export default function App() {
                 </span>
               </div>
               <div>
-                <Scene3D plan={plan} az={azNow} el={elNow} zoom={zoom} marble={marbleOn && !plan.swirl} showTowers upto={upto3d} />
+                <Scene3D plan={plan} az={azNow} el={elNow} zoom={zoom} routeIndex={routeIndex} marble={marbleOn && (!plan.network || upto3d==null || upto3d>=plan.pieces.length)} showTowers upto={upto3d} />
                 <div className="mt-3 flex items-center gap-3">
                     <span className="text-xs font-semibold text-slate-600 shrink-0">🏗️ Baustand:</span>
                     <input
@@ -341,15 +344,21 @@ export default function App() {
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#607D8B] align-middle" /> Tunneldach</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#90A4AE] align-middle" /> Start/Ziel</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-white border border-slate-300 align-middle" /> Stützturm aus weißen Bausteinen (Zahl = Höhe)</span>
-                {plan.swirl ? <span>Violett zeigt deinen Swirl. Die Kugelanimation ist bei mehreren Ausgängen aus.</span> : <span>Die rollende Kugel zeigt die Laufrichtung – Reihenfolge und Positionen stehen in der Schritt-für-Schritt-Anleitung.</span>}
+                {plan.network ? <span>Violett zeigt dein Druckteil. Die Kugel folgt einem möglichen Weg. Tempo und Ausgang sind nicht vorhergesagt.</span> : <span>Die rollende Kugel zeigt die Laufrichtung – Reihenfolge und Positionen stehen in der Schritt-für-Schritt-Anleitung.</span>}
               </div>
             </div>
 
-            {plan.swirl ? <div className="rounded-2xl bg-violet-50 p-5 text-sm">
-              <h3 className="font-bold mb-2">Swirl ausprobieren</h3>
-              Platzbedarf mit Rand: {plan.bbox[2]} × {plan.bbox[3]} Noppen. Lege die Kugel oben auf eine der vier Rutschen. Sie fällt im Swirl von Ebene 3 auf Ebene 0.
-              Welchen der vier Ausläufe sie nimmt, zeigt erst der echte Versuch.
-              Zum Wechsel zurück auf eine normale Bahn lösche das Minimum beim Swirl unter „Mein Bestand“.
+            {plan.network ? <div className="rounded-2xl bg-violet-50 p-5 text-sm">
+              <label className="block font-bold mb-2">Kugelweg ansehen
+                <select className="ml-2 border rounded p-1" value={routeIndex} onChange={e=>{
+                  setRouteIndex(Number(e.target.value)); setUpto3d(null); setMarbleOn(true);
+                }}>
+                  {plan.network.edges.map((edge,i)=><option key={i} value={i}>Einlauf {edge.inlet} → Ziel {edge.outlet}</option>)}
+                </select>
+              </label>
+              Platzbedarf mit Rand: {plan.bbox[2]} × {plan.bbox[3]} Noppen. Starte die Kugel an einer Einlaufrutsche.
+              Die Analyse findet {plan.network.edges.length} mögliche Verbindungen. Welche die Kugel nimmt, zeigt erst der echte Versuch.
+              Zum Ausschließen unter „Mein Bestand“ das Minimum löschen und Maximum 0 setzen.
             </div> : (            <div className="bg-white rounded-2xl shadow p-5">
               <h3 className="font-bold mb-2">Höhenprofil</h3>
               <Profile plan={plan} />
@@ -360,7 +369,7 @@ export default function App() {
             <div className="bg-white rounded-2xl shadow p-5">
               <h3 className="font-bold mb-3">🔍 Kugel-Check</h3>
               <ul className="space-y-2 text-sm">
-                {plan.swirl ? <li>Testentwurf mit vier getrennten Ausläufen. Bitte prüfe die Anschlüsse, die Stützen und den Kugellauf am echten Modell.</li> : <>
+                {plan.network ? <li>Entwurf mit {plan.network.outputs} Ausläufen. Bitte prüfe die Anschlüsse, die Stützen und den Kugellauf am echten Modell.</li> : <>
                 <li className="flex gap-2"><span>✅</span><span>Die Bahn führt stetig abwärts, von Ebene {plan.startLevel} bis Ebene 0. Die Kugel muss nie bergauf.</span></li>
                 <li className="flex gap-2"><span>✅</span><span>Alle {plan.stats.trackUsed} Bahnelemente + Start und Ziel {activeModel ? "passen komplett in euer Set (" + (PRESETS[activeModel.set]?.label || "") + ")" : "stammen aus eurem Bestand, nichts fehlt"}.</span></li>
                 <li className="flex gap-2"><span>✅</span><span>Keine Kollisionen: Alle Teile passen sauber nebeneinander bzw. mit mindestens einer Baustein-Höhe Abstand übereinander.</span></li>
@@ -458,9 +467,9 @@ export default function App() {
               <h3 className="font-bold mb-2">So baut ihr die „{plan.name}“</h3>
               <ol className="list-decimal ml-5 text-sm space-y-1 text-slate-600">
                 <li>Sucht euch die Teile aus der Stückliste zusammen (Tab Stückliste).</li>
-                <li>{plan.swirl ? "Baut die vier Ausläufe mit Zielen. Setzt den Swirl mittig dazwischen und stützt die vier Einlaufrutschen ab." : "Baut zuerst alle Stütztürme. Steckt dann die Bahnelemente der Reihe nach, vom Start zum Ziel."}</li>
+                <li>{plan.network ? "Baut die Ausläufe mit Zielen. Setzt das Druckteil dazwischen und stützt die Einlaufrutschen ab." : "Baut zuerst alle Stütztürme. Steckt dann die Bahnelemente der Reihe nach, vom Start zum Ziel."}</li>
                 <li>Die Positionsangabe zeigt, wo das Teil liegt: Spalte = Buchstabe (von links), Reihe = Zahl (von oben). Klickt eine Schritt-Karte an, dann zeigt die 3D-Ansicht oben das Teil orange hervorgehoben und die bisher gebaute Bahn.</li>
-                {!plan.swirl && <li>Zuletzt Tunneldächer aufstecken, Kugel aufs Startstück, los geht's!</li>}
+                {!plan.network && <li>Zuletzt Tunneldächer aufstecken, Kugel aufs Startstück, los geht's!</li>}
               </ol>
             </div>
 
@@ -594,7 +603,10 @@ export default function App() {
                 <p className="text-xs text-slate-500 mt-2">{PRESETS[presetId].official === false ? "Empfohlene Sammlung" : "Offizieller Set-Inhalt"} ({PRESETS[presetId].label}): {PRESETS[presetId].desc}</p>
               ) : null}
             </div>
-            <PrintEditor parts={parts} test={id => {
+            <PrintEditor parts={parts} update={part=>{
+              setParts(all=>all.map(p=>p.id===part.id ? part : p));
+              setModelId(null);
+            }} test={id => {
               setLimits(old => ({...old, [id]:{min:1,max:1}}));
               setModelId(null);
               setTab("plan");

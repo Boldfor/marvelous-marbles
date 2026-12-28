@@ -1,7 +1,8 @@
+import { assign, classify } from "./geometry";
 import React, { useState } from "react";
 import { downloadPart, importPart, meshStore } from "./importPart";
 
-export default function PrintEditor({ parts, save, remove, test }) {
+export default function PrintEditor({ parts, save, remove, test, update }) {
   const [link,setLink]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -40,10 +41,24 @@ export default function PrintEditor({ parts, save, remove, test }) {
     {busy && <p role="status">Teile werden eingelesen …</p>}
     {error && <p role="alert" className="text-red-700 whitespace-pre-line">{error}</p>}
     <ul className="divide-y" aria-live="polite">
-      {parts.map(p=><li key={p.id} className="flex items-center gap-3 py-3">
+      {parts.map(p=><li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
         <strong className="flex-1 break-all">{p.name}</strong>
-        {p.shape==="swirl" ? <button className="rounded-full bg-violet-700 text-white px-3 py-2 font-bold" onClick={()=>test(p.id)}>Testbahn bauen</button> : <span className={p.pending?"text-amber-800":"text-green-700"}>{p.pending?"Noch nicht planbar":"Planbar"}</span>}
+        {p.restoreFailed ? <span>Datei fehlt · Bitte neu importieren</span> :
+          p.dims && !p.mesh ? <span>Analyse läuft …</span> :
+          !p.pending ? <button className="rounded-full bg-violet-700 text-white px-3 py-2 font-bold" onClick={()=>test(p.id)}>Einbauen</button>
+          : <span className="text-amber-800">Anschlüsse unklar</span>}
         <button disabled={busy} className="text-slate-600 underline" onClick={()=>{remove(p.id); meshStore(p.id,null).catch(()=>{});}}>Entfernen</button>
+        {p.mesh && p.graph?.ports.length>0 && <details className="basis-full text-xs">
+          <summary className="cursor-pointer text-violet-800">Anschlüsse prüfen</summary>
+          <p className="my-2">Draufsicht mit Ursprung links oben. Wähle je Öffnung die Verwendung. Nur geometrisch verbundene Wege sind möglich.</p>
+          {p.graph.ports.map(port=><label key={port.id} className="flex justify-between py-1">
+            {["Rechts","Unten","Links","Oben"][port.dir]} · {port.xy.join(" / ")} · Ebene {port.level}
+            <select className="border rounded p-1" value={port.role||"off"} onChange={e=>update(assign(p,p.graph.ports.map(q=>q.id===port.id?{...q,role:e.target.value}:q)))}>
+              <option value="off">Unbenutzt</option><option value="in">Einlauf</option><option value="out">Auslauf</option>
+            </select>
+          </label>)}
+          <button className="text-violet-800 underline" onClick={()=>update(classify(p))}>Automatisch erkennen</button>
+        </details>}
       </li>)}
     </ul>
     {parts.some(p=>p.pending) && <p className="text-xs text-slate-600">Bei diesen Teilen ist der Kugelweg noch unklar. Sie bleiben in der Liste und werden bei der Planung ausgelassen.</p>}
