@@ -1,3 +1,4 @@
+import {pitch,rise,diameter,floor,profile} from "./physics/units";
 import * as THREE from "three";
 import { COLORS, tp, DIRS, RGT } from "./engine";
 
@@ -9,17 +10,17 @@ import { COLORS, tp, DIRS, RGT } from "./engine";
    ============================================================ */
 
 /* Maße in Noppen-Einheiten (1 Noppe = 1.0) */
-export const LH = 1.0;          // Hoehe einer Ebene (= 1 Baustein)
+export const LH = rise/pitch;          // Hoehe einer Ebene (= 1 Baustein)
 /* Bahnelement: massiver Vollziegel, in dessen Oberseite die Laufrinne
    als halbrunde Mulde eingelassen ist (wie beim Original). Die
    Rollhoehe (Kanalsohle) liegt BODY_TOP ueber der Ziegelunterkante. */
-const BODY_TOP = 0.62;         // Hoehe der Kanalsohle ueber Ziegelunterkante
-const BODY_H = 0.97;           // Ziegelhoehe (wie 1 Baustein)
+const BODY_TOP = floor/pitch;         // Hoehe der Kanalsohle ueber Ziegelunterkante
+const BODY_H = LH;           // Ziegelhoehe (wie 1 Baustein)
 const STUD_R = 0.24;           // Noppen (Grundplatte, Tuerme)
 const STUD_H = 0.17;
-export const MARBLE_R = 0.42;
+export const MARBLE_R = diameter/(2*pitch);
 const TOWER_W = 0.9;
-const BRICK_H = 0.96;
+const BRICK_H = LH-.04;
 
 const UP = new THREE.Vector3(0, 0, 1);
 
@@ -83,29 +84,7 @@ function samplePath(p) {
    Keine Noppen auf den Randwulsten – die Original-Bahnelemente haben
    glatte Oberseiten, Noppen nur auf Bausteinen und Grundplatten. */
 function channelOutline() {
-  const bot = -BODY_TOP;
-  const top = BODY_H - BODY_TOP;
-  const crest = top - 0.02;          // Hoehe der Randwulst-Obenkante
-  const rimInner = crest - 0.05;     // Muldenrand
-  const bowlR = 0.62;                // halbe Muldenbreite
-  const o = [
-    [-1.0, bot],
-    [1.0, bot],
-    [1.0, top - 0.23],
-    [0.97, top - 0.11],
-    [0.87, top - 0.02],
-    [0.81, crest],
-  ];
-  /* Mulde: Parabel vom rechten Rand zur Mitte und links wieder hoch */
-  for (const i of [3, 2, 1, 0, -1, -2, -3]) {
-    const f = i / 3;
-    o.push([f * bowlR, rimInner * f * f]);
-  }
-  o.push([-0.81, crest]);
-  o.push([-0.87, top - 0.02]);
-  o.push([-0.97, top - 0.11]);
-  o.push([-1.0, top - 0.23]);
-  return o;
+  return profile().map(([x,z])=>[x/pitch,z/pitch]);
 }
 
 /* Extrudiert einen Umriss [[l,v],...] entlang einer Abtastfolge.
@@ -197,8 +176,8 @@ function tunnelMesh(p, samples, total, mat) {
     sub.push({ p: q.p.clone().addScaledVector(UP, 0.1), t: q.t });
   }
   const base = BODY_H - BODY_TOP - 0.06;   // sitzt auf den Randwulsten auf
-  const top = base + 0.86;                  // Ziegelhoehe
-  const boreR = 0.62, boreH = 0.55;         // halbrunde Ausnehmung unten
+  const top = base + 1.18;                  // Ziegelhoehe
+  const boreR = 14/pitch, boreH = 14/pitch;         // halbrunde Ausnehmung unten
   const outline = [
     [-1.0, top],
     [1.0, top],
@@ -253,7 +232,7 @@ function buildTerminal(p, mat) {
   slab.receiveShadow = true;
   g.add(slab);
   if (p.k === "start") {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.13, 10, 24), mat);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.13, 10, 24), mat);
     ring.rotation.x = Math.PI / 2;
     ring.position.set(cx, cy, z0 + 0.42);
     ring.castShadow = true;
@@ -263,11 +242,11 @@ function buildTerminal(p, mat) {
     g.add(dip);
   } else {
     const wall = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.62, 0.62, 0.55, 24, 1, true), mat);
+      new THREE.CylinderGeometry(0.88, 0.88, 0.55, 24, 1, true), mat);
     wall.position.set(cx, cy, z0 + 0.28 + 0.275);
     wall.castShadow = true;
     g.add(wall);
-    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.1, 24), mat);
+    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, 0.1, 24), mat);
     bottom.position.set(cx, cy, z0 + 0.33);
     bottom.receiveShadow = true;
     g.add(bottom);
@@ -283,12 +262,12 @@ function buildTower(t, mat) {
   for (let k = 0; k < t.h; k++) {
     const brick = new THREE.Mesh(
       new THREE.BoxGeometry(TOWER_W*width, TOWER_W*width, BRICK_H), mat);
-    brick.position.set(cx, cy, k + BRICK_H / 2);
+    brick.position.set(cx, cy, k*LH + BRICK_H / 2);
     brick.castShadow = true;
     brick.receiveShadow = true;
     g.add(brick);
   }
-  const zt = t.h - (LH - BRICK_H);
+  const zt = t.h*LH - (LH - BRICK_H);
   for (const dx of [-0.22, 0.22]) for (const dy of [-0.22, 0.22]) {
     addStud(g, cx + dx*width, cy + dy*width, zt, mat);
   }
@@ -366,7 +345,7 @@ export function buildTrack(plan, opts) {
       geometry.setAttribute("position", new THREE.BufferAttribute(p.def.mesh, 3));
       geometry.computeVertexNormals();
       const mesh = new THREE.Mesh(geometry, mat);
-      mesh.scale.set(1/16,1/16,1/19.2);
+      mesh.scale.set(1/pitch,1/pitch,1/pitch);
       mesh.position.set(p.bx+p.def.offset[0],p.by+p.def.offset[1],0);
       g.add(mesh);
     } else {
@@ -376,10 +355,11 @@ export function buildTrack(plan, opts) {
         geometry = new THREE.BufferGeometry();
         geometry.setAttribute("position", new THREE.BufferAttribute(p.def.mesh.slice(), 3));
         if (p.def.offset) {
-          geometry.scale(1/16,1/16,1/19.2);
+          geometry.scale(1/pitch,1/pitch,1/pitch);
           geometry.rotateZ(-p.def.forward*Math.PI/2);
-          geometry.translate(p.def.offset[0],p.def.offset[1]-.5,-p.drop);
+          geometry.translate(p.def.offset[0],p.def.offset[1]-.5,-p.drop*LH);
         }
+        if (!p.def.offset) geometry.scale(1,1,LH);
         geometry.rotateZ(p.dir * Math.PI / 2);
         geometry.translate(p.ox, p.oy, p.level * LH);
         geometry.computeVertexNormals();
@@ -418,12 +398,12 @@ export function buildTrack(plan, opts) {
     }
     /* Terminals: Kugel startet im Startstueck-Center, endet im Becher */
     if (p.k === "start") {
-      const q = new THREE.Vector3(p.bx + p.bw / 2, p.by + p.bh / 2, p.level * LH + BODY_TOP + 0.1);
+      const q = new THREE.Vector3(p.bx + p.bw / 2, p.by + p.bh / 2, p.level * LH + BODY_TOP + MARBLE_R);
       marblePts.push(q, q.clone().add(new THREE.Vector3(0.9, 0, 0)));
       marbleIdx.push(index, index);
     }
     if (p.k === "end") {
-      const q = new THREE.Vector3(p.bx + p.bw / 2, p.by + p.bh / 2, BODY_TOP + 0.2);
+      const q = new THREE.Vector3(p.bx + p.bw / 2, p.by + p.bh / 2, BODY_TOP + MARBLE_R);
       marblePts.push(q);
       marbleIdx.push(index);
     }
@@ -441,7 +421,7 @@ export function buildTrack(plan, opts) {
     });
     append(p=>p.inlet===edge.inlet);
     for(const [x,y,z] of edge.path) {
-      points.push(new THREE.Vector3(x+hub.bx,y+hub.by,z/19.2));
+      points.push(new THREE.Vector3(x+hub.bx,y+hub.by,z/pitch));
       indices.push(hubIndex);
     }
     append(p=>p.outlet===edge.outlet);

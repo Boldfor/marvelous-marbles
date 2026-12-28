@@ -2,7 +2,7 @@ import { assign, classify } from "./geometry";
 import React, { useState } from "react";
 import { downloadPart, importPart, meshStore } from "./importPart";
 
-export default function PrintEditor({ parts, save, remove, test, update }) {
+export default function PrintEditor({ parts, save, remove, test, update, simulate }) {
   const [link,setLink]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -47,6 +47,7 @@ export default function PrintEditor({ parts, save, remove, test, update }) {
           p.dims && !p.mesh ? <span>Analyse läuft …</span> :
           !p.pending ? <button className="rounded-full bg-violet-700 text-white px-3 py-2 font-bold" onClick={()=>test(p.id)}>Einbauen</button>
           : <span className="text-amber-800">Anschlüsse unklar</span>}
+        {p.graph && p.mesh && !p.pending && <button className="rounded-full bg-sky-100 text-sky-900 px-3 py-2 font-bold" onClick={()=>simulate(p.id)}>Physik testen</button>}
         <button disabled={busy} className="text-slate-600 underline" onClick={()=>{remove(p.id); meshStore(p.id,null).catch(()=>{});}}>Entfernen</button>
         {p.mesh && p.graph?.ports.length>0 && <details className="basis-full text-xs">
           <summary className="cursor-pointer text-violet-800">Anschlüsse prüfen</summary>

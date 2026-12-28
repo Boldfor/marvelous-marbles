@@ -1,3 +1,4 @@
+import Lab from "./physics/Lab";
 import { networkRow } from "./network";
 import { meshStore, restorePart } from "./importPart";
 import PrintEditor from "./PrintEditor";
@@ -96,6 +97,7 @@ export default function App() {
   }, [parts]);
   const [limits, setLimits] = useState(saved?.limits || {});
   const [seed, setSeed] = useState(saved?.seed || newSeed());
+  const [selectedPart,selectPart]=useState("");
   const [tab, setTab] = useState("plan");
   const [marbleOn, setMarbleOn] = useState(saved?.marbleOn !== false);
   const [persp, setPersp] = useState(saved?.persp || (saved?.view === "2d" ? "draufsicht" : "anleitung"));
@@ -154,6 +156,7 @@ export default function App() {
   const usedOf = (k) => (plan.ok ? (plan.used[k] || 0) : 0);
   const tabs = [
     { id: "plan", label: "🗺️ Bauplan" },
+    { id: "physics", label: "⚙️ Physik" },
     { id: "models", label: "📖 Fertige Anleitungen" },
     { id: "steps", label: "🧱 Schritt für Schritt" },
     { id: "parts", label: "📋 Stückliste" },
@@ -253,7 +256,8 @@ export default function App() {
           ))}
         </div>
 
-        {plan.error ? (
+        <Lab active={tab==="physics"} parts={parts} selected={selectedPart} select={selectPart}/>
+        {plan.error && tab!=="physics" ? (
           <div className="bg-white rounded-2xl shadow p-6">
             <div className="text-3xl mb-2">🤔</div>
             <h2 className="font-bold text-lg mb-1">{activeModel ? "Diese fertige Anleitung ist leider fehlerhaft" : "Hier ist der Generator nicht losgefahren"}</h2>
@@ -344,7 +348,7 @@ export default function App() {
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#607D8B] align-middle" /> Tunneldach</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#90A4AE] align-middle" /> Start/Ziel</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-white border border-slate-300 align-middle" /> Stützturm aus weißen Bausteinen (Zahl = Höhe)</span>
-                {plan.network ? <span>Violett zeigt dein Druckteil. Die Kugel folgt einem möglichen Weg. Tempo und Ausgang sind nicht vorhergesagt.</span> : <span>Die rollende Kugel zeigt die Laufrichtung – Reihenfolge und Positionen stehen in der Schritt-für-Schritt-Anleitung.</span>}
+                {plan.network ? <span>Violett zeigt dein Druckteil. Die Kugel folgt einem möglichen Weg. Tempo und Ausgang sind nicht vorhergesagt.</span> : <span>Die Animation zeigt den geplanten Weg. Im Tab „Physik“ kannst du einzelne Teile prüfen.</span>}
               </div>
             </div>
 
@@ -603,7 +607,7 @@ export default function App() {
                 <p className="text-xs text-slate-500 mt-2">{PRESETS[presetId].official === false ? "Empfohlene Sammlung" : "Offizieller Set-Inhalt"} ({PRESETS[presetId].label}): {PRESETS[presetId].desc}</p>
               ) : null}
             </div>
-            <PrintEditor parts={parts} update={part=>{
+            <PrintEditor simulate={id=>{selectPart(id);setTab("physics");}} parts={parts} update={part=>{
               setParts(all=>all.map(p=>p.id===part.id ? part : p));
               setModelId(null);
             }} test={id => {
@@ -612,6 +616,7 @@ export default function App() {
               setTab("plan");
             }} save={part => {
               setParts(all => [...all, part]);
+              selectPart(part.id);
               setInv(stock => ({ ...stock, [part.id]: 1 }));
               setModelId(null);
             }} remove={id => {

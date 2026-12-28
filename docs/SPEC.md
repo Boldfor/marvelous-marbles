@@ -188,3 +188,58 @@ können die Suche scheitern lassen.
 Automatische Prüfungen laufen mit `npm test`. Die optionale Integrationsprüfung
 `node scripts/check-geometry.mjs /pfad/zur/Swirl.3mf` verwendet ein lokales
 Referenzmodell und eine gedrehte Variante. Das Modell ist nicht im Repository.
+
+## Physik für Einzelteile
+
+Der Tab „Physik“ berechnet mit Rapier 3D im Web Worker eine einzelne
+starre Kugel auf einem unbeweglichen Dreiecksnetz. Die Bahnansicht bleibt
+eine Wegvorschau. Die Physikdaten ändern die Auswahl des Generators bisher
+nicht. Die geometrische Vorprüfung verwendet weiterhin eine kleinere
+Suchkugel (23 mm), um Kandidaten auf dem 2-mm-Raster zu finden.
+
+### Maße und Annahmen
+
+- [Herstellerangabe zur Kugel](https://hubelino.de/products/kugel-24-5mm)
+  mit 24,5 mm Durchmesser. Raster 16 mm und Bausteinhöhe 19,2 mm.
+- Die 16 Standardbeispiele umfassen Geraden, Bögen, Kehren, Rutschen,
+  einen Tunnel und eine Kreuzung. Ihre Kontaktflächen sind parametrische
+  Näherungen mit 13 mm Rinnenradius und 6 mm Bodenhöhe, orientiert an
+  den gemessenen Anschlüssen eines Druckmodells. Die Rampen verwenden
+  einen glatten Höhenübergang. Originalteile wurden nicht vermessen.
+- Für importierte Druckteile verwendet Rapier das vollständige lokale
+  Netz in Metern. Doppelte Eckpunkte werden zusammengeführt, degenerierte
+  Dreiecke entfernt. Keine Vereinfachung der Kontaktflächen.
+- Gravitation 9,81 m/s², 240 Schritte pro Sekunde, CCD, homogene Kugel mit
+  angenommener Dichte 1050 kg/m³, Reibungskoeffizient 0,24, Restitution
+  0,18, lineare und rotatorische Dämpfung 0,08 und 0,12. Keine Kalibrierung
+  an realen Läufen. Das Modell berücksichtigt keine bewegten Teile.
+- Start 2 mm innerhalb der Öffnung mit passender Anfangsrotation. Bei
+  Durchdringung wird der Startpunkt in 0,25-mm-Schritten angehoben.
+  Ist nach 4 mm kein freier Start möglich, zählt der Einlauf als blockiert.
+
+### Serien und Auswertung
+
+Nach Import oder Wiederherstellung eines analysierten Druckteils mit
+gültigen Ein- und Ausgängen startet die Testreihe automatisch. Pro
+Eingang werden 20 Geschwindigkeiten von 0,20 bis 1,15 m/s mit fünf
+Querversätzen von −0,50 bis +0,50 mm kombiniert. Die Testmatrix ist
+keine Wahrscheinlichkeitsverteilung. Bei einem Wechsel des Bauteils
+oder Neuladen wird ab dem letzten gespeicherten Fünferblock fortgesetzt.
+Die Speicherung erfolgt in IndexedDB je Teile-ID, Anschlussrollen
+und Verfahrensversion. Der Worker läuft nur bei geöffneter Seite.
+
+Ein Austritt erfordert das Überqueren der Ausgangsebene in Auslaufrichtung
+mit weniger als 6 mm seitlicher und 5 mm vertikaler Abweichung vom Soll.
+Verlassen des äußeren Testbereichs ohne Austritt zählt als herausgefallen,
+Geschwindigkeit unter 0,012 m/s für mehr als 0,45 s als Stillstand.
+Nach 6 s wird der Lauf als Zeitlimit beendet. Die Wiedergabe zeigt die
+berechneten Kugelmittelpunkte. Ihre Geschwindigkeit beeinflusst den Versuch
+nicht. Prüfe Passung, Reibung und das Erreichen der Ausgänge am realen Teil.
+
+### Reproduktion
+
+`npm test` prüft die Standardbeispiele. Für eine private Referenzdatei mit
+vier Ein- und vier Ausgängen testet `node scripts/check-physics.mjs /pfad/Swirl.3mf`
+alle Einläufe. Ein zusätzliches Argument von 1 bis 4 begrenzt den Test auf
+den jeweiligen Einlauf. Das Referenznetz gehört nicht zum Repository.
+Rapier wird unter Apache 2.0 ausgeliefert, siehe public/licenses/rapier.txt.
