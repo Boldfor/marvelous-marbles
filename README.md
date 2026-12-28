@@ -210,3 +210,15 @@ Die Ansicht „Schritt für Schritt“ nummeriert jede Lage einzeln.
 ergänzen keine unbekannten Steinformate. Die Physik berücksichtigt die
 Steine als feste Quader. Noppen, Klemmkraft und Kippstabilität sind
 am echten Aufbau zu prüfen.
+
+### Start und Veröffentlichung prüfen
+
+Bei fehlender 3D-Unterstützung bleibt der Bauplan als nummerierte Draufsicht
+verfügbar. Bei einem Fehler beim Laden der Einstellungen öffnet „Temporär
+starten“ eine Sitzung ohne den bisherigen Speicherstand zu überschreiben.
+Der optionale Test `python3 scripts/check-startup.py` verwendet Python
+Playwright und Chromium mit einer laufenden lokalen Vite-Vorschau.
+
+Beim Veröffentlichen auf GitHub Pages die Dateien aus den letzten beiden
+Builds unter `assets/` beibehalten. Eine noch zwischengespeicherte Startseite
+verweist während des Versionswechsels auf diese Dateinamen.

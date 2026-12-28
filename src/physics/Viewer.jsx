@@ -1,9 +1,10 @@
+import GraphicsBoundary from "../GraphicsBoundary";
 import React,{useEffect,useRef} from "react";
 import * as T from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {diameter,directions,step} from "./units";
 
-export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish,failed}){
+function WebGLViewer({model,inlet,trace,playing,rate,reset,onFinish,failed}){
   const host=useRef(null), state=useRef({});
   useEffect(()=>{
     const el=host.current;
@@ -107,4 +108,10 @@ export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish,fa
     return ()=>cancelAnimationFrame(raf);
   },[playing,rate,trace,reset,model,onFinish]);
   return <div ref={host} className="relative overflow-hidden rounded-xl w-full" style={{height:"clamp(280px,44vh,540px)"}}/>;
+}
+
+export default function Viewer(props){
+  return <GraphicsBoundary fallback={<p>Die Berechnung und die Ergebnistabelle funktionieren auch ohne Wiedergabe.</p>}>
+    <WebGLViewer {...props}/>
+  </GraphicsBoundary>;
 }

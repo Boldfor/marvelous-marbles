@@ -1,3 +1,5 @@
+import {COLORS} from "./engine";
+import GraphicsBoundary from "./GraphicsBoundary";
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { buildTrack, marbleTrack, MARBLE_R, LH } from "./track3d";
@@ -14,7 +16,7 @@ import { buildTrack, marbleTrack, MARBLE_R, LH } from "./track3d";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export default function Scene3D({ plan, routeIndex=0, az = 0, el = 28, zoom = 1, marble = true, showTowers = true, upto, hl, mini = false }) {
+function WebGLScene({ plan, routeIndex=0, az = 0, el = 28, zoom = 1, marble = true, showTowers = true, upto, hl, mini = false }) {
   const host = useRef(null);
   const state = useRef({}).current;
 
@@ -208,4 +210,24 @@ function disposeGroup(g) {
       mats.forEach((m) => m.dispose && m.dispose());
     }
   });
+}
+
+function Overview({plan,upto,hl,mini}){
+  const [x,y,w,h]=plan.bbox;
+  return <svg viewBox={[x-1,y-1,w+2,h+2].join(" ")} className="w-full" style={{maxHeight:mini?150:500}}
+    role="img" aria-label="Bauplan in der Draufsicht">
+    <rect x={x} y={y} width={w} height={h} fill="#e2eadf"/>
+    {plan.pieces.map((p,i)=><g key={i} opacity={upto!=null&&i>upto ? .14 : 1}>
+      <rect x={p.bx} y={p.by} width={p.bw} height={p.bh} rx=".16" stroke="white" strokeWidth=".08"
+        fill={hl===i?"#ea580c":p.def.color||COLORS[p.k]||"#475569"}/>
+      <text x={p.bx+p.bw/2} y={p.by+p.bh/2} fontSize=".78" fontWeight="bold" textAnchor="middle"
+        dominantBaseline="central" fill="#0f172a" stroke="white" strokeWidth=".16" paintOrder="stroke">{i+1}</text>
+    </g>)}
+  </svg>;
+}
+
+export default function Scene3D(props){
+  return <GraphicsBoundary fallback={<Overview {...props}/>}>
+    <WebGLScene {...props}/>
+  </GraphicsBoundary>;
 }

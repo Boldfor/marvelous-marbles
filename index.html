@@ -3,10 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:,">
     <title>Marvelous Marbles 🎢</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div style="font:16px system-ui;padding:24px">
+        <b>Marvelous Marbles wird geladen …</b>
+        <noscript>Bitte aktiviere JavaScript für den Generator.</noscript>
+        <p id="retry" hidden>Der Start dauert länger als erwartet.
+          <a href="./" onclick="this.href='?neu='+Date.now()">Aktuelle Version laden</a>
+        </p>
+      </div>
+    </div>
+    <script>
+      setTimeout(function () {
+        var hint = document.getElementById("retry");
+        if (hint) hint.hidden = false;
+      }, 5000);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

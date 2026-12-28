@@ -75,8 +75,8 @@ function saveState(st) {
 }
 const newSeed = () => Math.random().toString(36).slice(2, 8);
 
-export default function App() {
-  const saved = useMemo(loadState, []);
+export default function App({temporary=false}) {
+  const saved = useMemo(()=>temporary?null:loadState(), [temporary]);
   const [size, setSize] = useState(saved?.size || "gross");
   const [style, setStyle] = useState(saved?.style || "gemischt");
   const [{counts,extras},setInventory]=useState(()=>restoreInventory(saved));
@@ -132,8 +132,8 @@ export default function App() {
     setEl(Math.max(5, Math.min(88, elNow + dEl)));
   };
   useEffect(() => {
-    saveState({ size, style, multi, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId });
-  }, [size, style, multi, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId]);
+    if(!temporary)saveState({ size, style, multi, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId });
+  }, [temporary, size, style, multi, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId]);
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(""), 3000);
