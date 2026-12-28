@@ -150,3 +150,15 @@ einer Kurve teilen sich den Bestand. Die Bahn braucht zwei Endstücke und eine K
 Stützsteine bleiben eine Schätzung, die nur bei einer Mengenvorgabe begrenzt wird.
 Die fertigen Modelle bleiben unverändert. Für die Wiederholung speichert der Verlauf
 auch Bestand und Grenzen. Eine erfolglose Suche beweist keine Unmöglichkeit.
+
+## Eigene Druckteile im Prototyp
+
+Ein Druckteil hat einen Eingang und einen Ausgang. Der gewählte Kanal bestimmt
+den Weg, die Anschlüsse und den rechteckigen Platzbedarf. Geraden haben 2 bis
+24 Noppen Länge. Das Gefälle beträgt 0 bis 3 Ebenen. Bis zu 6 freie Ebenen
+oberhalb können reserviert werden. Mehrere Abgänge sind noch nicht unterstützt.
+
+Die optionale STL- oder 3MF-Datei liefert die Ansicht für die aktuelle Sitzung.
+Das Modell muss in Millimetern mit der Einfahrt entlang +X und Z nach oben
+vorliegen. Die Maßprüfung verwendet 16 mm Noppenabstand und 19,2 mm je Ebene.
+Die App prüft keine Passform der Rinne und keine physikalische Funktion.

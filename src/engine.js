@@ -43,7 +43,7 @@ function tryPlace(def, ox, oy, dir, level, occ, W, H) {
     if (Math.min(c[0], x2) < 0 || Math.max(c[0], x2) > W || Math.min(c[1], y2) < 0 || Math.max(c[1], y2) > H) return null;
     cells.push(Math.min(c[0], x2) + "," + Math.min(c[1], y2));
   }
-  const levels = def.drop ? [level, level - 1] : [level];
+  const levels = Array.from({ length: 1 + def.drop + (def.extra || 0) }, (_, i) => level - def.drop + i);
   let crossing = 0;
   for (const key of cells) {
     const ex = occ.get(key);
@@ -66,6 +66,8 @@ function tryPlace(def, ox, oy, dir, level, occ, W, H) {
 const wallAhead = (dir, ox, oy, W, H) => (dir === 0 ? W - ox : dir === 1 ? H - oy : dir === 2 ? ox : oy);
 
 function attempt(rng, P, style, inv, startLevel, target, config) {
+  const D = config?.defs || DATA.pieces;
+  const keys = config ? TRACK.concat(config.custom.map(d => d.inv)) : TRACK;
   const min = config?.min || {};
   const W = P.grid, H = P.grid;
   const occ = new Map(), used = {};
@@ -114,7 +116,7 @@ function attempt(rng, P, style, inv, startLevel, target, config) {
     const cands = [];
     const fb = level > 0 ? Math.max(2, budgets[Math.min(dropsDone, startLevel - 1)]) : 2;
     const wallF = Math.max(0.05, Math.min(1, wallAhead(dir, ox, oy, W, H) / 10));
-    for (const k of TRACK) {
+    for (const k of keys) {
       const def = D[k];
       if (level === 0 && def.drop) continue;
       if ((used[def.inv] || 0) >= (inv[def.inv] || 0)) continue;
@@ -229,8 +231,8 @@ function generate(sizeKey, styleKey, stock, seedStr, options = {}) {
   let config;
   try { config = prepare(stock, options, P.level); }
   catch (e) { return { error: e.message }; }
-  const { inv, min, availableDrop } = config;
-  const trackTotal = [...new Set(TRACK.map(k => D[k].inv))]
+  const { inv, min, custom, availableDrop, requiredDrop } = config;
+  const trackTotal = [...new Set([...TRACK.map(k => D[k].inv), ...custom.map(d => d.inv)])]
     .reduce((n, k) => n + inv[k], 0);
   const startLevel = Math.min(P.level, availableDrop);
   const target = Math.min(P.target, Math.max(8, trackTotal - 2));
@@ -238,7 +240,10 @@ function generate(sizeKey, styleKey, stock, seedStr, options = {}) {
     return { error: "Mit diesem Bestand kann ich keine Bahn planen: Es fehlen Start-/Zielstücke oder Rutschen. Passe unten im Tab 'Mein Bestand' an." };
   }
   for (let att = 0; att < 250; att++) {
-    const r = attempt(rng, P, styleKey, inv, startLevel, target + Math.floor(rng() * 7) - 3, config);
+    // Multi-level slides may skip a height, so also try lower starts.
+    const height = custom.some(d => d.drop > 1)
+      ? startLevel - att % (startLevel - Math.max(1, requiredDrop) + 1) : startLevel;
+    const r = attempt(rng, P, styleKey, inv, height, target + Math.floor(rng() * 7) - 3, config);
     if (r) {
       const plan = finalize(r, inv, rng, undefined, min.tunnel);
       if (accepts(plan, config)) return plan;

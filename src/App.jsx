@@ -1,3 +1,5 @@
+import PrintEditor from "./PrintEditor";
+import { printedPart } from "./planning";
 import Quantities from "./Quantities";
 import React, { useState, useEffect, useMemo } from "react";
 import { COLORS, SIZES, STYLES, PRESETS, PIECE_ROWS, generateAny } from "./engine";
@@ -61,7 +63,7 @@ function loadState() {
   return null;
 }
 function saveState(st) {
-  try { localStorage.setItem("hubelino-gen-v1", JSON.stringify(st)); } catch (e) { }
+  try { localStorage.setItem("hubelino-gen-v1", JSON.stringify(st, (key, value) => key === "mesh" ? undefined : value)); } catch (e) { }
 }
 const newSeed = () => Math.random().toString(36).slice(2, 8);
 
@@ -72,6 +74,8 @@ export default function App() {
   const initialPresetId = !saved ? "maxi213" : PRESETS[saved.presetId] ? saved.presetId : "custom";
   const [presetId, setPresetId] = useState(initialPresetId);
   const [inv, setInv] = useState(saved?.inv || (PRESETS[initialPresetId] || PRESETS.maxi213).inv);
+  const [parts, setParts] = useState(saved?.parts || []);
+  const rows = [...PIECE_ROWS, ...parts.map(printedPart)];
   const [limits, setLimits] = useState(saved?.limits || {});
   const [seed, setSeed] = useState(saved?.seed || newSeed());
   const [tab, setTab] = useState("plan");
@@ -96,8 +100,8 @@ export default function App() {
     setEl(Math.max(5, Math.min(88, elNow + dEl)));
   };
   useEffect(() => {
-    saveState({ size, style, presetId, inv, limits, seed, marbleOn, persp, zoom, history, modelId });
-  }, [size, style, presetId, inv, limits, seed, marbleOn, persp, zoom, history, modelId]);
+    saveState({ size, style, presetId, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId });
+  }, [size, style, presetId, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId]);
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(""), 3000);
@@ -105,9 +109,9 @@ export default function App() {
   }, [flash]);
 
   const genPlan = useMemo(() => {
-    try { return generateAny(size, style, inv, seed, { limits }); }
+    try { return generateAny(size, style, inv, seed, { limits, parts }); }
     catch (e) { return { error: "Unerwarteter Fehler: " + e.message }; }
-  }, [size, style, inv, limits, seed]);
+  }, [size, style, inv, parts, limits, seed]);
   const modelPlans = useMemo(() => MODELS.map((m) => {
     try { return { model: m, plan: buildModelPlan(m) }; }
     catch (e) { return { model: m, plan: { error: "Unerwarteter Fehler: " + e.message } }; }
@@ -119,10 +123,10 @@ export default function App() {
   const invView = activeModel && PRESETS[activeModel.set] ? PRESETS[activeModel.set].inv : inv;
   useEffect(() => { setUpto3d(null); }, [plan]);
 
-  const applyPreset = (id) => { setPresetId(id); setInv({ ...PRESETS[id].inv }); };
+  const applyPreset = (id) => { setPresetId(id); setInv({ ...PRESETS[id].inv, ...Object.fromEntries(parts.map(p => [p.id, inv[p.id]])) }); };
   const verdict = (v) => {
     if (!plan.ok || activeModel) return;
-    setHistory([{ name: plan.name, seed, size, style, limits, inv, presetId, verdict: v, ts: Date.now() }, ...history].slice(0, 30));
+    setHistory([{ name: plan.name, seed, size, style, parts, limits, inv, presetId, verdict: v, ts: Date.now() }, ...history].slice(0, 30));
     setFlash(v === "ok" ? "Toll! Die Bahn ist im Verlauf gespeichert, ihr könnt sie dort wieder öffnen." : "Notiert! Die Bahn ist im Verlauf gespeichert.");
   };
 
@@ -472,7 +476,7 @@ export default function App() {
             <div className="grid md:grid-cols-2 gap-4">
               {plan.pieces.map((p, i) => {
                 const n = i + 1;
-                const color = p.k === "start" || p.k === "end" ? COLORS.start : COLORS[p.k];
+                const color = p.k === "start" || p.k === "end" ? COLORS.start : p.def.color || COLORS[p.k];
                 const isStart = p.k === "start";
                 const isEnd = p.k === "end";
                 return (
@@ -514,7 +518,7 @@ export default function App() {
                 </tr>
               </thead>
               <tbody>
-                {PIECE_ROWS.map((row) => {
+                {(activeModel ? PIECE_ROWS : rows).map((row) => {
                   const isBricks = row.inv === "bricks";
                   const isKugeln = row.inv === "kugeln";
                   const used = isBricks ? plan.bricks : isKugeln ? 1 : row.inv === "tunnel" ? plan.tun : usedOf(row.inv);
@@ -564,8 +568,22 @@ export default function App() {
                 <p className="text-xs text-slate-500 mt-2">{PRESETS[presetId].official === false ? "Empfohlene Sammlung" : "Offizieller Set-Inhalt"} ({PRESETS[presetId].label}): {PRESETS[presetId].desc}</p>
               ) : null}
             </div>
+            <PrintEditor parts={parts} save={(part, count, required) => {
+              setParts([...parts, part]);
+              setInv({ ...inv, [part.id]: count });
+              if (required) setLimits({ ...limits, [part.id]: { min: 1 } });
+              setModelId(null);
+            }} remove={id => {
+              const stock = { ...inv }, rules = { ...limits };
+              delete stock[id];
+              delete rules[id];
+              setParts(parts.filter(p => p.id !== id));
+              setInv(stock);
+              setLimits(rules);
+              setModelId(null);
+            }} />
             <div className="bg-white rounded-2xl shadow p-5">
-              <Quantities rows={PIECE_ROWS} inv={inv} limits={limits} plan={genPlan}
+              <Quantities rows={rows} inv={inv} limits={limits} plan={genPlan}
                 onStock={next => { setPresetId("custom"); setInv(next); setModelId(null); }}
                 onLimits={next => { setLimits(next); setModelId(null); }} />
               <p className="text-xs text-slate-500 mt-3">
@@ -592,7 +610,7 @@ export default function App() {
                       <div className="text-xs text-slate-400">{SIZES[h.size]?.label || h.size} · Code <span className="font-mono">{h.seed}</span> · {new Date(h.ts).toLocaleDateString("de-DE")}</div>
                     </div>
                     <button
-                      onClick={() => { if (h.inv) { setInv(h.inv); setPresetId(h.presetId); setLimits(h.limits || {}); } setSize(h.size); setStyle(h.style || "gemischt"); setSeed(h.seed); setModelId(null); setTab("plan"); }}
+                      onClick={() => { if (h.inv) { setParts(h.parts || []); setInv(h.inv); setPresetId(h.presetId); setLimits(h.limits || {}); } setSize(h.size); setStyle(h.style || "gemischt"); setSeed(h.seed); setModelId(null); setTab("plan"); }}
                       className="rounded-full bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3.5 py-2">
                       Nochmal bauen
                     </button>

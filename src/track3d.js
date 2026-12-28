@@ -66,7 +66,7 @@ function samplePath(p) {
   const z0 = p.level * LH + BODY_TOP;
   const pts = raw.map((q, i) => {
     const frac = total > 0 ? cum[i] / total : 0;
-    return { p: new THREE.Vector3(q[0], q[1], z0 - (p.drop ? frac * LH : 0)), t: null };
+    return { p: new THREE.Vector3(q[0], q[1], z0 - (p.drop * frac * LH)), t: null };
   });
   /* Tangenten (zentrale Differenzen) */
   for (let i = 0; i < pts.length; i++) {
@@ -230,7 +230,7 @@ function tunnelMesh(p, samples, total, mat) {
    Kehre ein kleines Podest (2x2) mit 4 Noppen. */
 function addUTurnPad(group, p, mat) {
   const c = tp([3, 3], p.dir, [p.ox, p.oy]);
-  const z0 = (p.level - (p.drop ? 1 : 0)) * LH;
+  const z0 = (p.level - p.drop) * LH;
   const pad = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, BODY_H), mat);
   pad.position.set(c[0], c[1], z0 + BODY_H / 2);
   pad.castShadow = true;
@@ -308,7 +308,7 @@ function buildPlate(plan) {
   /* bebaute Zellen auf Ebene 0 */
   const occ = new Set();
   for (const p of plan.pieces) {
-    const bottom = p.level - (p.drop ? 1 : 0);
+    const bottom = p.level - p.drop;
     if (bottom > 0) continue;
     const f = DIRS[p.dir], r = RGT[p.dir];
     const bx = p.def.blk[0], by = p.def.blk[1], bw = p.def.blk[2], bh = p.def.blk[3];
@@ -353,7 +353,7 @@ export function buildTrack(plan, opts) {
   }
 
   plan.pieces.forEach((p, index) => {
-    const color = p.k === "start" || p.k === "end" ? COLORS.start : COLORS[p.k];
+    const color = p.k === "start" || p.k === "end" ? COLORS.start : p.def.color || COLORS[p.k];
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.02 });
     const g = new THREE.Group();
     g.userData = { index, mat };
@@ -362,11 +362,19 @@ export function buildTrack(plan, opts) {
       g.add(buildTerminal(p, mat));
     } else {
       const { pts, total } = samplePath(p);
-      const mesh = new THREE.Mesh(geometryFrom(pts, channelOutline()), mat);
+      let geometry;
+      if (p.def.mesh) {
+        geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.BufferAttribute(p.def.mesh.slice(), 3));
+        geometry.rotateZ(p.dir * Math.PI / 2);
+        geometry.translate(p.ox, p.oy, p.level * LH);
+        geometry.computeVertexNormals();
+      } else geometry = geometryFrom(pts, channelOutline());
+      const mesh = new THREE.Mesh(geometry, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       g.add(mesh);
-      if (p.k === "w6" || p.k === "wr6") addUTurnPad(g, p, mat);
+      if (!p.def.mesh && (p.k === "w6" || p.k === "wr6" || p.def.shape === "w6")) addUTurnPad(g, p, mat);
       if (p.def.cross) {
         /* Kreuzung: Querkanaele andeuten (Rillen quer zur Fahrbahn) */
         for (const qc of [[1, 0], [1, 2]]) {
