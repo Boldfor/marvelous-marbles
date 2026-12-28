@@ -51,12 +51,28 @@ export function woven({formats,wr6Stock,part,inputs,outputs,edges,hub:source,cap
   const width=count*20,height=28;
   if(!formats||!count||source.bw+8>width||source.bh+8>height||!inputs.length||!outputs.length)return;
   const factory=!!source.factory;
+  const long=style==="langstrecke";
+  if(long&&inputs.length>1){
+    // Greedy set cover. Leave redundant high ports unused while retaining
+    // a path to every outlet, including asymmetric custom distributors.
+    const wanted=new Set(outputs.map((_,i)=>i+1)),chosen=[];
+    while(wanted.size){
+      const cover=inputs.map((p,i)=>({i,goals:edges.filter(e=>e.inlet===i+1&&wanted.has(e.outlet))}));
+      const winner=cover.sort((a,b)=>b.goals.length-a.goals.length)[0];
+      if(!winner.goals.length)return;
+      chosen.push(winner.i);
+      for(const e of winner.goals)wanted.delete(e.outlet);
+    }
+    inputs=chosen.map(i=>inputs[i]);
+    edges=edges.filter(e=>chosen.includes(e.inlet-1)).map(e=>({...e,inlet:chosen.indexOf(e.inlet-1)+1}));
+  }
   const maxForks=factory?0:Math.min(outputs.length,cap("switch"),cap("terminal")-outputs.length);
   if(maxForks+Number(factory)<need("switch"))return;
   const fast=style==="rasant",curvy=style==="kurvenreich";
   // Contacts are invariant under translations of the imported model.
   const contacts=factory?[[0,0]]:baseSupports({...source,bx:0,by:0});
   let best,score=-Infinity;
+  const alternatives=[];
   for(let trial=0;trial<(factory?36:145);trial++){
     const lift=factory?count+1:count>=3?2:1;
     const dx=trial%3?0:Math.floor(rng()*5)*2-4;
@@ -105,12 +121,12 @@ export function woven({formats,wr6Stock,part,inputs,outputs,edges,hub:source,cap
     const order=paths.map(a=>({a,priority:(a.inlet?(trial%4===0?-3:trial%4===1?0:3):a.dir%2?-.25:0)+rng()})).sort((a,b)=>a.priority-b.priority);
     // Keep distinct candidate paths at each branch boundary. Rewind earlier
     // decisions if a later arm is boxed in, including all bearings and roofs.
-    let budget=640;
+    let budget=long?1100:640;
     function route(index){
       if(index===order.length)return true;
       const {a}=order[index];
-      const length=Math.max(a.path.length+2,target-(a.inlet?3:a.parent?5:a.path.length>1?3:0));
-      const drops=a.inlet?Math.min(length-2,count+1+(fast?1:0)):a.z;
+      const length=Math.max(a.path.length+2,(long&&a.inlet?target+count*6:target)-(a.inlet?3:a.parent?5:a.path.length>1?3:0));
+      const drops=a.inlet?Math.min(length-2,long?Math.ceil(length/4):count+1+(fast?1:0)):a.z;
       const descents=new Set();
       for(let j=0;j<drops;j++)descents.add(a.inlet?
         length-1-Math.round(j*(length-2)/(drops-.6)):a.path.length+Math.floor((j+.32)*(length-a.path.length)/drops));
@@ -118,11 +134,11 @@ export function woven({formats,wr6Stock,part,inputs,outputs,edges,hub:source,cap
       const reserved=order.slice(index+1).map(({a:b})=>move(b.pos,b.dir,1));
       const terminal=a.inlet?a.inlet<=starts?"start":"s2":"end";
       for(let pass=0;pass<2&&budget>0;pass++){
-        let local=35;
+        let local=long?68:35;
         function search(pos,dir,z,i){
           if(--local<0||--budget<0)return false;
           const finish=i===length;
-          const early=i>=5&&(a.inlet?z>=a.z+2:z===0);
+          const early=i>=(long&&a.inlet?Math.floor(length*.72):5)&&(a.inlet?z>=a.z+2:z===0);
           const keys=finish?[terminal]:[...(descents.has(i)?(a.inlet?[...down,...flat]:down):flat),...(early?[terminal]:[])];
           const options=[],roofs=used.tunnel||0;
           for(const [idx,k] of keys.entries()){
@@ -185,25 +201,31 @@ export function woven({formats,wr6Stock,part,inputs,outputs,edges,hub:source,cap
       // Both stock sets supply left and right slides in matching pairs.
       if((inventory.wr6||0)>Math.ceil((wr6Stock??Infinity)/2))continue;
       const counts={...inventory,tunnel:tun,kugeln:1};
-      if(Object.keys(limits).some(k=>k!=="bricks"&&((counts[k]||0)<need(k)||(counts[k]||0)>cap(k))))continue;
-      const routes=edges.flatMap(e=>[e,...branches.filter(b=>b.parent===e.outlet).map(b=>({...e,outlet:b.outlet,via:b.parent}))]);
+      if(Object.keys(limits).some(k=>k!=="bricks"&&k!=="rocker"&&((counts[k]||0)<need(k)||(counts[k]||0)>cap(k))))continue;
+      const routes=edges.flatMap(e=>[{...e},...branches.filter(b=>b.parent===e.outlet).map(b=>({...e,outlet:b.outlet,via:b.parent}))]);
       const lengths=routes.map(e=>1+pieces.filter(q=>!q.factory&&(q.inlet===e.inlet||q.outlet===e.outlet||q.goals?.includes(e.outlet))).length);
       if(!lengths.length)continue;
       const crossings=pieces.reduce((s,q)=>s+(q.crossing||0),0);
       const turns=pieces.filter(p=>p.next!==undefined&&p.next!==p.dir&&!p.fork).length;
       const slides=pieces.filter(p=>p.k!==hub.k&&!p.fork&&p.drop).length;
       const min=Math.min(...lengths),max=Math.max(...lengths);
-      const value=10*raise-2*risk+4*min+lengths.reduce((s,v)=>s+v,0)/lengths.length+crossings*9+structural*10+
+      const spans=long?routes.map(e=>pieces.reduce((s,q)=>s+(q.inlet===e.inlet||q.outlet===e.outlet||q.goals?.includes(e.outlet)?distance(q):0),0)):[0];
+      const value=3*Math.min(...spans)+spans.reduce((s,n)=>s+n,0)/spans.length+10*raise-2*risk+4*min+lengths.reduce((s,v)=>s+v,0)/lengths.length+crossings*9+structural*10+
         pieces.filter(p=>p.depth>1).length+forks*18+(used.w6||0)+(used.wr6||0)+turns*(curvy ? .3 : .06)+pieces.length*.6;
       if(value<=score)continue;
       const plan={ok:true,network:{factory,layered:true,feet:feet.length,inputs:inputs.length,outputs:outputs.length+forks,edges:routes,plates:count},
         pieces,used:inventory,towers:space.towers,startLevel:Math.max(...pieces.map(p=>p.level)),bbox:[0,0,width,height],
         name:part.name+" · Mehrstöckig",tun,stats:{turns,slides,crossings,structural,min,max,trackUsed:pieces.length-inventory.terminal}};
       if(!fitSupports(plan,formats,need("bricks"),cap("bricks")))continue;
+      if(best&&need("rocker"))alternatives.unshift(best);
       best=plan;score=value;
     }
   }
-  return best;
+  if(!best)return;
+  for(const candidate of [best,...alternatives.slice(0,3)]){
+    const extended=extend(candidate,{...defs,rocker},cap,need,formats,limits,contacts);
+    if(extended)return extended;
+  }
 }
 // Rebuild in increasing elevation so that even a path grown before its
 // lower neighbour can bear on a roof. Exchange flat pieces for ramps with
@@ -285,4 +307,133 @@ function refine(list,hub,feet,width,height,cap,need,defs,threshold,raise){
     next=p;
   }
   return {pieces,space:grid,risk};
+}
+
+const rocker={name:"Wippe",size:"10×2",inv:"rocker",blk:[0,0,10,2],drop:1,len:10,color:"#db2777"};
+function distance(p){
+  if(p.k==="start"||p.k==="end"||p.openStart)return 1;
+  return Math.hypot(p.drop*1.2,p.path.reduce((sum,s)=>sum+(s.arc?
+    s.arc.r*Math.abs(s.arc.a1-s.arc.a0)*Math.PI/180:
+    Math.hypot(...s.line[0].map((x,i)=>x-s.line[1][i]))),0));
+}
+
+function measure(plan){
+  const paths=plan.network.edges.map(e=>{
+    const route=plan.pieces.filter(q=>!q.factory&&(q.inlet===e.inlet||q.outlet===e.outlet||q.goals?.includes(e.outlet)));
+    // Exclude the unknown trajectory inside the printed distributor.
+    e.cm=Math.round(route.reduce((n,q)=>n+distance(q),0)*1.6);
+    return route.length+1;
+  });
+  const cm=plan.network.edges.map(e=>e.cm);
+  Object.assign(plan.stats,{min:Math.min(...paths),max:Math.max(...paths),cmMin:Math.min(...cm),
+    cmMax:Math.max(...cm),cmMean:cm.reduce((s,n)=>s+n,0)/cm.length});
+}
+
+// Search from the endpoints outwards. Keep the port graph intact and
+// repack actual bricks after each candidate, including the moving envelope.
+function extend(plan,defs,cap,need,formats,limits,contacts){
+  const hub=plan.pieces.find(q=>q.factory||q.def.shape==="network");
+  const [, ,width,height]=plan.bbox;
+  measure(plan);
+  const baseline=plan.stats.cmMean;
+  const ends=plan.pieces.filter(q=>q.openStart||q.k==="start"||q.k==="end");
+  const length=q=>Math.min(...plan.network.edges.filter(e=>q.inlet?e.inlet===q.inlet:e.outlet===q.outlet).map(e=>e.cm));
+  ends.sort((a,b)=>Number(!!a.inlet)-Number(!!b.inlet)||length(a)-length(b));
+  const bends=["c2l","c2r","c4l","c4r"];
+  for(const key of ends){
+    const inbound=!!key.inlet;
+    const index=plan.pieces.findIndex(q=>inbound?q.inlet===key.inlet&&(q.k==="start"||q.openStart):q.outlet===key.outlet&&q.k==="end");
+    const end=plan.pieces[index];
+    const patterns=[];
+    // Rewind up to the nearest descent and try a longer approach.
+    let j=index,flat=0;
+    while(true){
+      j+=inbound?1:-1;
+      const q=plan.pieces[j];
+      if(!q||q.connector||q.fork||q.goals||q.inlet!==end.inlet||q.outlet!==end.outlet)break;
+      if(q.drop){
+        if((plan.used.rocker||0)<cap("rocker")){
+          for(const turn of [[],...bends.map(k=>[k])]){
+            for(const lead of [[],["s2"],["s4"]]){
+              const pattern=inbound?[...turn,...lead,"rocker","r2"]:[...turn,...lead,"rocker","s4"];
+              patterns.push({pattern,j});
+            }
+          }
+        }
+        if(inbound)for(const k of bends){
+          for(const straight of ["s4","s8"]){
+            patterns.push({j,pattern:[straight,k,"r4"]},{j,pattern:[k,straight,"r4"]},{j,pattern:[straight,"r2"]});
+            for(const turn of bends)patterns.push({j,pattern:[k,straight,turn,"r2"]});
+          }
+        }
+        if(!inbound&&flat<12)for(const k of bends){
+          patterns.push({j,pattern:[k,"s4","r2","s4"]},{j,pattern:["s4",k,"r2","s4"]});
+        }
+        break;
+      }
+      flat+=distance(q);
+    }
+    const add=(...pattern)=>patterns.push({pattern,j:index});
+    if(inbound){
+      for(const turn of bends){
+        add(turn,"s4","r2");add("s4",turn,"r2");add(turn,"r2");
+        if((plan.used.rocker||0)<cap("rocker"))add(turn,"rocker","r2");
+      }
+      add("s4","r2");add("s8","r2");add("s8","r4");
+      for(const turn of bends){add(turn,"s8","r2");add("s8",turn,"r2");}
+      if(!plan.pieces[index+1].drop)add("r4");
+      if((plan.used.rocker||0)<cap("rocker"))add("rocker","r2");
+    }else{
+      if(flat<7)for(const turn of bends){add(turn,"s2");add("s2",turn);}
+      if(flat<9){add("s4");add("s2");}
+    }
+    let chosen,score=0;
+    for(const {pattern,j} of patterns){
+      const seesaw=pattern.includes("rocker");
+      const anchor=plan.pieces[j];
+      let pos=inbound?anchor.exitPt:anchor.entry,dir=inbound?rev(anchor.next):anchor.dir,z=anchor.level-(inbound?anchor.drop:0);
+      const extra=[];
+      for(const k of [...pattern,end.k]){
+        const p=piece(k,defs,pos,dir,z,end);
+        extra.push(p);
+        pos=inbound?p.entry:p.exitPt;
+        dir=inbound?rev(p.dir):p.next;
+        z+=inbound?p.drop:-p.drop;
+      }
+      Object.assign(extra.at(-1),{openStart:end.openStart,label:end.label});
+      if(inbound)extra.reverse();
+      if(extra.some(q=>q.bx<0||q.by<0||q.bx+q.bw>width||q.by+q.bh>height))continue;
+      const start=Math.min(index,j),remove=1+Math.abs(index-j);
+      const old=plan.pieces.slice(start,start+remove);
+      const gain=extra.reduce((n,q)=>n+distance(q),0)-old.reduce((n,q)=>n+distance(q),0);
+      const value=gain+pattern.length*.6+(seesaw?25:0);
+      if(gain<=0||value<=score)continue;
+      const pieces=plan.pieces.slice();
+      pieces.splice(start,remove,...extra);
+      const space=layers(width,height,hub,cap);
+      if(!contacts.every(([x,y])=>space.pad([hub.bx+x,hub.by+y],hub.base)))continue;
+      const rebuilt=pieces.map(p=>{
+        if(p===hub)return p;
+        const q={...p};delete q.tunnel;delete q.bearing;delete q.shift;
+        return q;
+      });
+      if(!rebuilt.slice().sort((a,b)=>a.level-b.level).every(q=>q===hub||space.place(q,q.connector)))continue;
+      const used={...space.used,[hub.k]:1},structural=used.tunnel||0;
+      delete used.tunnel;
+      let tun=structural;
+      for(const q of rebuilt)if(tun<need("tunnel")&&q.def.tun&&!q.tunnel){q.tunnel=true;tun++;}
+      if(tun<need("tunnel")||Object.keys(limits).some(k=>!["bricks","tunnel","kugeln","rocker"].includes(k)&&(used[k]||0)<need(k)))continue;
+      const candidate={...plan,pieces:rebuilt,used,towers:space.towers,tun,
+        startLevel:Math.max(...rebuilt.map(q=>q.level)),stats:{structural,
+          crossings:rebuilt.reduce((n,q)=>n+(q.crossing||0),0),
+          turns:rebuilt.filter(q=>q.next!==undefined&&q.next!==q.dir&&!q.fork).length,
+          slides:rebuilt.filter(q=>q!==hub&&q.drop&&!q.fork&&q.k!=="rocker").length,
+          trackUsed:rebuilt.length-used.terminal}};
+      if(!fitSupports(candidate,formats,need("bricks"),cap("bricks")))continue;
+      chosen=candidate;score=value;
+    }
+    if(chosen)plan=chosen;
+  }
+  measure(plan);plan.stats.beforeCm=baseline;
+  return (plan.used.rocker||0)>=need("rocker")?plan:undefined;
 }

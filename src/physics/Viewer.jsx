@@ -4,7 +4,7 @@ import * as T from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {diameter,directions,step} from "./units";
 
-function WebGLViewer({model,inlet,trace,playing,rate,reset,onFinish,failed}){
+function WebGLViewer({model,inlet,trace,motion,playing,rate,reset,onFinish,failed}){
   const host=useRef(null), state=useRef({});
   useEffect(()=>{
     const el=host.current;
@@ -29,11 +29,41 @@ function WebGLViewer({model,inlet,trace,playing,rate,reset,onFinish,failed}){
     geometry.setAttribute("position",new T.BufferAttribute(model.mesh,3));
     geometry.computeVertexNormals();
     const materials=(model.groups||[{color:0x7351ca}]).map(({color,start,count},i)=>{
-      if(model.groups) geometry.addGroup(start,count,i);
+      if(model.groups&&!model.devices?.some(d=>d.index===i)) geometry.addGroup(start,count,i);
       return new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.65});
     });
     const body=new T.Mesh(geometry,model.groups?materials:materials[0]);
     scene.add(body);
+    // Keep articulated parts separate from the large static print mesh.
+    const moving=[],updates=[];
+    let tray=0,fork=0;
+    for(const d of model.devices||[]){
+      const make=(raw,pivot)=>{
+        const geom=new T.BufferGeometry();
+        geom.setAttribute("position",new T.BufferAttribute(raw.map((v,i)=>v-pivot[i%3]),3));
+        geom.computeVertexNormals();
+        const obj=new T.Mesh(geom,materials[d.index]);
+        obj.position.fromArray(pivot);
+        scene.add(obj);moving.push(obj);return obj;
+      };
+      if(d.kind==="rocker"){
+        const obj=make(d.mesh,d.pivot),axis=new T.Vector3(d.axis.x,d.axis.y,0),j=tray++;
+        updates.push((motion,frame)=>obj.setRotationFromAxisAngle(axis,motion?.angles[j]?.[frame]||0));
+      }else{
+        const j=fork++,pivot=[d.x,d.y,d.sides[0][2]-8];
+        const pair=d.sides.map(raw=>make(raw,pivot));
+        const axis=new T.Vector3(d.a,d.b,0);
+        updates.push((motion,frame)=>{
+          const event=motion?.changes.find(e=>e.index===d.index&&e.frame<=frame);
+          const f=event?Math.min(1,(frame-event.frame)*step/.12):0;
+          const right=f>=.5?event.right:(motion?.initial[j]??d.right);
+          pair[0].visible=!right;pair[1].visible=right;
+          pair[Number(right)].setRotationFromAxisAngle(axis,(right?1:-1)*.4*Math.sin(Math.PI*f));
+        });
+      }
+    }
+    const pose=(motion,frame)=>updates.forEach(update=>update(motion,frame));
+    pose(null,0);
     let supports;
     if(model.supports){
       supports=new T.InstancedMesh(new T.BoxGeometry(1,1,1),
@@ -74,9 +104,10 @@ function WebGLViewer({model,inlet,trace,playing,rate,reset,onFinish,failed}){
       camera.updateProjectionMatrix(); draw();
     });
     resize.observe(el);
-    state.current={ball,draw,materials,frame:0};
+    state.current={ball,draw,materials,pose,frame:0};
     return ()=>{
       resize.disconnect();controls.dispose();renderer.dispose();
+      moving.forEach(o=>o.geometry.dispose());
       geometry.dispose();materials.forEach(m=>m.dispose());ball.material.dispose();ball.geometry.dispose();
       if(supports){supports.dispose();supports.geometry.dispose();supports.material.dispose();}
       el.replaceChildren();
@@ -84,7 +115,7 @@ function WebGLViewer({model,inlet,trace,playing,rate,reset,onFinish,failed}){
   },[model]);
   useEffect(()=>{
     const s=state.current;
-    s.frame=0;
+    s.frame=0;s.pose(motion,0);
     s.materials.forEach((m,i)=>m.emissive.setHex(i===failed?0xb91c1c:0));
     const socket=model.sockets.filter(q=>q.role==="in")[inlet];
     if(trace?.length) s.ball.position.fromArray(trace);
@@ -99,7 +130,7 @@ function WebGLViewer({model,inlet,trace,playing,rate,reset,onFinish,failed}){
       s.frame+=Math.min(.08,(t-last)/1000)*rate/step;
       last=t;
       const i=Math.min(Math.floor(s.frame),trace.length/3-1);
-      s.ball.position.fromArray(trace,i*3);
+      s.ball.position.fromArray(trace,i*3);s.pose(motion,i);
       s.draw();
       if(i*3+3<trace.length) raf=requestAnimationFrame(frame);
       else onFinish();

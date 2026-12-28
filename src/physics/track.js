@@ -4,11 +4,11 @@ import {standard} from "./standard.js";
 
 export const speeds=[.2,.35,.5,.65,.8];
 
-// Build one static collision mesh. Sensors only observe crossings, never
+// Build fixed and articulated geometry. Sensors only observe crossings, never
 // constrain the ball or transfer its velocity between components.
-export function trackModel(plan,right=false){
+export function trackModel(plan,right=false,auto=true){
   const [left,top,w,h]=plan.bbox;
-  const groups=[],chunks=[],entries=[],exits=[],gates=[];
+  const devices=[],groups=[],chunks=[],entries=[],exits=[],gates=[];
   let count=0,height=0,hub;
   for(const [index,original] of plan.pieces.entries()){
     const p=right&&original.fork?{...original,...original.fork}:original;
@@ -49,6 +49,18 @@ export function trackModel(plan,right=false){
       chunk[i+2]=bottom+raw[i+2];
       height=Math.max(height,chunk[i+2]);
     }
+    if(p.fork){
+      const other=p.fork.def;
+      const leftMesh=standard("c2l",false,original.def),rightMesh=standard("c2r",false,other);
+      const sides=[leftMesh,rightMesh].map(m=>{
+        const sx=(p.entry[0]-left)*pitch+b*m.sockets[0].y,sy=(p.entry[1]-top)*pitch-a*m.sockets[0].y;
+        return m.mesh.map((v,i,arr)=>i%3===0?sx+a*v-b*arr[i+1]:i%3===1?sy+b*arr[i-1]+a*v:bottom+v);
+      });
+      devices.push({kind:"switch",index,right,auto,sides,a,b,x:(p.bx+1-left)*pitch,y:(p.by+1-top)*pitch,
+        after:p.goals.map(goal=>plan.pieces.findIndex(q=>q.outlet===goal&&!q.goals))});
+    }
+    if(p.k==="rocker")devices.push({kind:"rocker",index,mesh:chunk,axis:{x:-b,y:a,z:0},
+      pivot:[(p.bx+p.bw/2-left)*pitch,(p.by+p.bh/2-top)*pitch,bottom+rise*.6]});
     groups.push({start:count/3,count:chunk.length/3,color:d.color||data.colors[p.k]||"#64748b",name:d.name});
     chunks.push(chunk);
     count+=chunk.length;
@@ -56,6 +68,7 @@ export function trackModel(plan,right=false){
   const mesh=new Float32Array(count);
   let pos=0;
   for(const chunk of chunks){mesh.set(chunk,pos);pos+=chunk.length;}
+  for(const d of devices)if(d.kind==="switch")for(const id of d.after)gates[id].fromSwitch=true;
   const routes=entries.map((s,i)=>exits.flatMap((e,j)=>{
     if(!plan.network) return [{goal:j,gates:gates.slice(1)}];
     if(!plan.network.edges.some(edge=>edge.inlet===i+1&&edge.outlet===j+1)) return [];
@@ -70,5 +83,5 @@ export function trackModel(plan,right=false){
     x:(b.x-left+b.w/2)*pitch,y:(b.y-top+b.h/2)*pitch,z:(b.z+.5)*rise,
     w:b.w*pitch,h:b.h*pitch,d:rise
   }));
-  return {mesh,supports,dims:[w*pitch,h*pitch,height],groups,sockets:[...entries,...exits],routes};
+  return {mesh,devices,supports,dims:[w*pitch,h*pitch,height],groups,sockets:[...entries,...exits],routes};
 }

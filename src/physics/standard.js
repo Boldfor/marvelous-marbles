@@ -36,8 +36,8 @@ export function standard(key,tunnel=key==="tunnel",definition,shift=0){
       const x=angle?Math.min(s,lead)+r*Math.sin(a)-Math.max(0,s-lead-r*angle):s;
       const y=16+r*(1-Math.cos(a));
       const dir=left?-1:1;
-      const z=floor+drop*(1-t*t*(3-2*t));
-      return ([side,dz])=>[x-side*Math.sin(a),(left?height-y:y)+dir*side*Math.cos(a),z+dz];
+      const z=key==="rocker"?floor+drop*(1-1.6*t*(1-t)):floor+drop*(1-t*t*(3-2*t));
+      return ([side,dz])=>[(key==="rocker"?1+t*(size-2):x)-side*Math.sin(a),(left?height-y:y)+dir*side*Math.cos(a),z+dz];
     };
     function sweep(section,start,end,n){
       let last=section.map(frame(start));
@@ -50,7 +50,12 @@ export function standard(key,tunnel=key==="tunnel",definition,shift=0){
         last=next;
       }
     }
-    sweep(profile(),0,1,Math.ceil(length/1.5));
+    const section=profile();
+    if(piece.inv==="switch"){
+      // Outer lip of the tipping cradle stays above the bottom exit.
+      section.at(-1)[1]+=rise;section.splice(-1,0,[-13,rise*2-floor]);
+    }
+    sweep(section,0,1,Math.ceil(length/1.5));
     if(tunnel){
       const roof=[[-16,32],[16,32],[16,13]];
       for(let i=0;i<=24;i++)roof.push([14*Math.cos(i*Math.PI/24),13+14*Math.sin(i*Math.PI/24)]);

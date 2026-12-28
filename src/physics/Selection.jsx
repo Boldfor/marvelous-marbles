@@ -46,7 +46,7 @@ export default function Selection({settings,seed,setSeed,onBusy}){
     <div className="flex flex-wrap gap-3 items-center">
       <div className="flex-1 min-w-[220px]">
         <h2 className="font-bold text-base">Mit Physik optimieren</h2>
-        <p className="text-slate-600">Vergleicht diese Bahn mit bis zu zwei Varianten und übernimmt die beste automatisch. Fünf Geschwindigkeiten je Start, bei Weichen jeweils links und rechts. Große Druckteile können mehrere Minuten dauern.</p>
+        <p className="text-slate-600">Vergleicht diese Bahn mit bis zu zwei Varianten und übernimmt die beste automatisch. Fünf Geschwindigkeiten je Start, bei Weichen zwei Reihen mit wechselnden Stellungen ab links und ab rechts. Große Druckteile können mehrere Minuten dauern.</p>
       </div>
       {report?.busy?<button className="bg-slate-100 font-bold rounded-full px-4 py-2" onClick={()=>{stop();setReport(null);}}>Suche abbrechen</button>:
         <button className="bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-full px-4 py-2" onClick={start}>Beste Bahn suchen</button>}
@@ -61,14 +61,14 @@ export default function Selection({settings,seed,setSeed,onBusy}){
     </div>}
     {!!report?.rows.length&&<>
       <div className="overflow-auto"><table className="w-full text-center whitespace-nowrap">
-        <thead><tr>{["Bahncode","Im Ziel","Offen","Fehler","Treffer je Start","Erreichte Ziele"].map(t=><th className="p-2" key={t}>{t}</th>)}</tr></thead>
+        <thead><tr>{["Bahncode","Im Ziel","Offen","Fehler","Treffer je Start","Erreichte Ziele","Ø Fahrweg"].map(t=><th className="p-2" key={t}>{t}</th>)}</tr></thead>
         <tbody>{report.rows.map(r=><tr key={r.code} className={r.code===report.winner?"bg-sky-100 font-bold":"border-t"}>
           <td className="p-2">{r.code}{r.code===report.original?" (Ausgangsbahn)":""}</td>
           <td>{r.passed}/{r.total} · {Math.round(100*r.passed/r.total)} %</td><td>{r.open}</td><td>{r.failed}</td>
-          <td>{r.hits.join(" · ")}{r.hits.includes(0)?" (ausgeschieden)":""}</td><td>{r.goals}</td>
+          <td>{r.hits.join(" · ")}{r.hits.includes(0)?" (ausgeschieden)":""}</td><td>{r.goals}</td><td>{r.passed?Math.round(r.mean)+" cm":"–"}</td>
         </tr>)}</tbody>
       </table></div>
-      <p className="text-xs text-slate-600">Jeder Start braucht mindestens einen Treffer. Es zählen zuerst die meisten Treffer, dann der schwächste Start, weniger Fehler und mehr erreichte Ziele. Nach 20 Sekunden bleibt ein Lauf offen. Die Simulation ist eine Näherung.</p>
+      <p className="text-xs text-slate-600">Jeder Start braucht mindestens einen Treffer. Es zählen zuerst die meisten Treffer, dann der schwächste Start, weniger Fehler und mehr erreichte Ziele. Bei Gleichstand zählt der längere mittlere Kugelweg. Nach 20 Sekunden bleibt ein Lauf offen. Die Simulation ist eine Näherung.</p>
     </>}
   </section>;
 }

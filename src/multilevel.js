@@ -168,6 +168,6 @@ function redistribute(plan){
 export function multilevel(options){
   const plan=woven(options);
   if(plan)return plan;
-  if(options.need("switch"))return {error:"Keine passende Weichenverzweigung gefunden. Prüfe Platz, Ziele und Mindestmengen."};
+  if(options.need("switch")||options.need("rocker"))return {error:"Keine passende Verzweigung mit den gewünschten Aktionsteilen gefunden. Prüfe Platz, Ziele und Mindestmengen."};
   return legacy(options);
 }

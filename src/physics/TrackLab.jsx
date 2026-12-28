@@ -11,26 +11,27 @@ const outcome=r=>r.status==="exit"?"Ziel "+(r.outlet+1):reasons[r.status];
 
 export default function TrackLab({plan,seed}){
   const [data,setData]=useState(null);
-  const [right,setRight]=useState(false);
+  const [mode,setMode]=useState("auto-left");
   useEffect(()=>{
-    try { setData({plan,right,model:trackModel(plan,right)}); }
-    catch(e){setData({plan,right,error:e.message});}
-  },[plan,right]);
-  if(data?.plan!==plan||data.right!==right) return <p>Baue das Physikmodell …</p>;
+    try { setData({plan,mode,model:trackModel(plan,mode.endsWith("right"),mode.startsWith("auto"))}); }
+    catch(e){setData({plan,mode,error:e.message});}
+  },[plan,mode]);
+  if(data?.plan!==plan||data.mode!==mode) return <p>Baue das Physikmodell …</p>;
   if(data.error) return <p role="alert">{data.error}</p>;
   return <>
-    {plan.used?.switch>0&&<label className="block p-3 bg-orange-50 rounded-xl">Feste Stellung aller Weichen
-      <select className="mx-3 p-1 rounded" value={Number(right)} onChange={e=>setRight(e.target.value==="1")}>
-        <option value="0">Links</option><option value="1">Rechts</option>
+    {plan.used?.switch>0&&<label className="block p-3 bg-orange-50 rounded-xl">Weichenmodus
+      <select className="mx-3 p-1 rounded" value={mode} onChange={e=>setMode(e.target.value)}>
+        <option value="auto-left">Automatisch · zuerst links</option><option value="auto-right">Automatisch · zuerst rechts</option>
+        <option value="left">Fest links</option><option value="right">Fest rechts</option>
       </select>
-      <span className="text-sm">Vereinfachte Kurve mit Gefälle. Die Kippmechanik wird noch nicht simuliert.</span>
+      <span className="text-sm">Im Automatikmodus schaltet jede befahrene Weiche einzeln um. Die Testreihe startet in der gewählten Stellung.</span>
     </label>}
-    <Session key={String(right)} model={data.model} name={plan.name} seed={seed}/>
+    <Session key={mode} model={data.model} name={plan.name} seed={seed}/>
   </>;
 }
 
 function Session({model,name,seed}){
-  const worker=useRef();
+  const worker=useRef(),positions=useRef(null);
   const [error,setError]=useState(""),[total,setTotal]=useState(0),[busy,setBusy]=useState(false);
   const [inlet,setInlet]=useState(0),[speed,setSpeed]=useState(.35);
   const [runs,setRuns]=useState([]),[selected,select]=useState(0);
@@ -56,13 +57,16 @@ function Session({model,name,seed}){
       if(worker.current!==w)return;
       if(data.type==="error")return fail(data.message);
       if(data.type==="shot"){
+        positions.current=data.result.motion?.final;
         setRuns(prev=>[...prev,data.result]);
         if(!all)show(0);
       }
       if(queue.length)w.postMessage({type:"shot",...queue.shift()});
       else stop();
     };
-    w.postMessage({type:"init",model});
+    const devices=model.devices?.map(d=>d.kind==="switch"&&d.auto&&!all&&positions.current?
+      {...d,right:positions.current[d.index]??d.right}:d);
+    w.postMessage({type:"init",model:{...model,devices}});
   }
   const open=runs.filter(r=>r.status==="timeout").length;
   const last=result?.last??model.sockets[result?.inlet??inlet].index;
@@ -84,10 +88,12 @@ function Session({model,name,seed}){
       {busy&&<progress className="block w-full my-2" value={runs.length} max={total}/>}
       {runs.length>0&&<div>{passed} von {runs.length} im Ziel ({Math.round(100*passed/runs.length)} %) · {open} offen · {runs.length-open-passed} fehlgeschlagen · Erreichte Ziele {new Set(runs.filter(r=>r.status==="exit").map(r=>r.outlet)).size} von {model.sockets.length-starts.length}</div>}
     </div>}
-    <Viewer model={model} inlet={result?.inlet??inlet} trace={result?.trace} playing={playing} rate={rate} reset={reset}
+    <Viewer model={model} inlet={result?.inlet??inlet} trace={result?.trace} motion={result?.motion} playing={playing} rate={rate} reset={reset}
       failed={result&&result.status!=="exit"?last:null} onFinish={()=>play(false)}/>
     {result&&<div className="flex flex-wrap items-center gap-2 text-sm">
-      <b>S{result.inlet+1} · {speedLabel(result.speed)} · {outcome(result)} · {result.duration.toFixed(2)} s</b>
+      <b>S{result.inlet+1} · {speedLabel(result.speed)} · {outcome(result)} · {result.duration.toFixed(2)} s · {Math.round(result.cm||0)} cm</b>
+      {result.motion?.changes.map(c=><span key={c.index}>Weiche #{c.index+1} → {c.right?"rechts":"links"}</span>)}
+      {result.motion?.peak.map((a,i)=>a>.005&&<span key={"w"+i}>Wippe {i+1} · {(a*180/Math.PI).toFixed(1)}°</span>)}
       {result.status!=="exit"&&<span className="text-red-700">Zuletzt erreicht · Teil {last+1} ({model.groups[last].name})</span>}
       {!!result.trace.length&&<>
         <button className={button} onClick={()=>show(selected)}>Von vorn</button>
@@ -105,6 +111,6 @@ function Session({model,name,seed}){
               className={"w-full rounded-lg p-2 "+(r.status==="exit"?"bg-emerald-100 text-emerald-900":"bg-amber-100 text-amber-900")+(selected===k?" ring-2 ring-slate-700":"")}>{outcome(r)}</button>:"–"}</td>;
           })}</tr>)}</tbody></table>
     </div>}
-    <p className="text-xs text-slate-500">Modelltest mit einer 24,5-mm-Kugel. Standardrinnen, Start und Ziel sind angenähert. Importierte Modelle mit erkannten Anschlüssen verwenden die Druckgeometrie. {model.supports?"Die Stützsteine sind feste Hindernisse. Die Standfestigkeit bleibt ungeprüft.":"Stütztürme sind nicht simuliert."} Drucktoleranzen und die Rückhaltung im Ziel werden nicht geprüft. Ein Zeitlimit lässt den Ausgang offen.</p>
+    <p className="text-xs text-slate-500">Modelltest mit einer 24,5-mm-Kugel. Die Weiche wechselt nach der Durchfahrt zwischen zwei Rinnen. Wippen kippen unter Kugellast. Maße, Masse und Rückstellung sind Näherungen. Standardrinnen, Start und Ziel sind angenähert. Importierte Modelle mit erkannten Anschlüssen verwenden die Druckgeometrie. {model.supports?"Die Stützsteine sind feste Hindernisse. Die Standfestigkeit bleibt ungeprüft.":"Stütztürme sind nicht simuliert."} Drucktoleranzen und die Rückhaltung im Ziel werden nicht geprüft. Ein Zeitlimit lässt den Ausgang offen.</p>
   </section>;
 }

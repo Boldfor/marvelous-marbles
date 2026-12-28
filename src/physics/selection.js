@@ -16,7 +16,11 @@ export function candidates({size,style,inv,seed,parts,limits,multi,plates,counts
     }
     const key=plan.pieces.find(p=>p.def.shape==="network")?.k;
     if(!i) hub=key;
-    if(key!==hub||found.length&&(plan.used.switch||0)!==(found[0].plan.used.switch||0))continue;
+    if(key!==hub)continue;
+    const first=found[0]?.plan;
+    if(first&&(plan.network?.inputs!==first.network?.inputs||
+      (plan.used.switch||0)!==(first.used.switch||0)||
+      (plan.used.rocker||0)<(first.used.rocker||0)))continue;
     const hash=JSON.stringify(plan.pieces.map(p=>[p.k,p.ox-plan.bbox[0],p.oy-plan.bbox[1],p.dir,p.level,!!p.tunnel]));
     if(seen.has(hash)) continue;
     seen.add(hash);
@@ -27,7 +31,7 @@ export function candidates({size,style,inv,seed,parts,limits,multi,plates,counts
 
 export async function evaluate({code,plan},tick=()=>{}){
   const hits=Array(plan.network?.inputs||1).fill(0),goals=new Set();
-  let passed=0,open=0,total=0;
+  let passed=0,open=0,total=0,distance=0;
   for(const right of plan.used.switch?[false,true]:[false]){
     const solver=await makeSolver(trackModel(plan,right));
     try {
@@ -35,21 +39,21 @@ export async function evaluate({code,plan},tick=()=>{}){
         const r=solver.run(i,speed);
         if(r.status==="exit"){
           hits[i]++;
-          passed++;
+          passed++;distance+=r.cm;
           goals.add(r.outlet);
         } else if(r.status==="timeout") open++;
         tick(++total);
       }
     } finally {solver.free();}
   }
-  return {code,hits,passed,open,total,goals:goals.size,failed:total-open-passed};
+  return {code,hits,passed,open,total,mean:passed?distance/passed:0,goals:goals.size,failed:total-open-passed};
 }
 
 // At equal results keep the original (stable order).
 export function choose(rows){
   return rows.filter(r=>r.hits.every(n=>n>0)).sort((a,b)=>
     b.passed-a.passed || Math.min(...b.hits)-Math.min(...a.hits) ||
-    a.failed-b.failed || b.goals-a.goals)[0];
+    a.failed-b.failed || b.goals-a.goals || (b.mean||0)-(a.mean||0))[0];
 }
 
 export async function optimize(input,progress){

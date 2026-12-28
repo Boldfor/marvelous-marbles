@@ -32,7 +32,7 @@ export function layers(width,height,hub,cap){
   }
   function place(q,connector=false){
     const {bx,by,bw,bh,level,drop}=q;
-    const lo=level-drop,hi=level+2,id=q.def.inv||"terminal";
+    const lo=level-drop,hi=level+(q.k==="rocker"?3:2),id=q.def.inv||"terminal";
     if(lo<0||bx<0||by<0||bx+bw>width||by+bh>height||(used[id]||0)>=cap(id))return false;
     const hits=new Set(),stacks=[];
     let depth=1;
@@ -56,8 +56,8 @@ export function layers(width,height,hub,cap){
     }
     const before=mark();
     const support=(pt,d)=>pad([pt[0]-1+[1,0,-1,0][d],pt[1]-1+[0,1,0,-1][d]],lo);
-    const bearing=support(q.entry,q.dir)||(q.def.blk[2]===4&&q.dir===q.next&&pad([bx+bw/2-1,by+bh/2-1],lo))||(q.def.blk[2]===4&&q.dir===q.next&&support(q.exitPt,(q.next+2)%4));
-    if(!bearing||((q.def.blk[2]>=8||q.dir!==q.next&&q.def.blk[2]>=4)&&!support(q.exitPt,(q.next+2)%4))){
+    const bearing=q.k==="rocker"?pad([bx+bw/2-1,by+bh/2-1],lo):support(q.entry,q.dir)||(q.def.blk[2]===4&&q.dir===q.next&&pad([bx+bw/2-1,by+bh/2-1],lo))||(q.def.blk[2]===4&&q.dir===q.next&&support(q.exitPt,(q.next+2)%4));
+    if(!bearing||(q.k!=="rocker"&&(q.def.blk[2]>=8||q.dir!==q.next&&q.def.blk[2]>=4)&&!support(q.exitPt,(q.next+2)%4))){
       rollback(before);return false;
     }
     q.crossing=hits.size;q.depth=depth;

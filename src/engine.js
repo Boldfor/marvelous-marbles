@@ -245,7 +245,7 @@ function generate(sizeKey, styleKey, stock, seedStr, options = {}) {
       cap,need,limits,defs:D,rng,style:styleKey,grid:P.grid,plates:options.plates});
     return plan||{error:"Keine passende Weichenbahn gefunden. Prüfe Stückzahlen und verfügbare Grundplatten."};
   }
-  if(!options.multi&&options.limits?.switch?.min)return {error:"Bitte für Weichen die Option Mehrstöckig aktivieren."};
+  if(!options.multi&&(options.limits?.switch?.min||options.limits?.rocker?.min))return {error:"Bitte für Wippen und Weichen die Option Mehrstöckig aktivieren."};
   if (!hub && hubs.length && rng()<0.4) {
     const candidate=pickR(rng,hubs);
     const plan=networkPlan(candidate,stock,options.limits||{},P.grid,D,rng,options,styleKey);

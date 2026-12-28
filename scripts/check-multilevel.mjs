@@ -15,6 +15,9 @@ assert.ok(plan.ok,plan.error);
 console.log(plan.stats,plan.bricks,plan.tun,plan.startLevel,plan.used);
 assert.ok(plan.pieces.length>117);
 assert.equal(plan.used.switch,2);
+assert.equal(plan.used.rocker,2);
+assert.ok(plan.stats.cmMean>plan.stats.beforeCm);
+assert.ok(plan.stats.max>=30);
 assert.equal(plan.network.outputs,6);
 assert.equal(plan.pieces.filter(p=>p.openStart).length,2);
 assert.ok(plan.used.w6&&plan.used.wr6);
@@ -83,7 +86,7 @@ for(const style of ["kurvenreich","rasant"]){
 }
 assert.ok(!generateAny("gross","gemischt",inv,"43",{...options,plates:0}).ok);
 assert.ok(!generateAny("gross","gemischt",inv,"43",{...options,limits:{...options.limits,terminal:{max:3}}}).ok);
-const goals=new Set();
+const goals=new Set(),moved=new Set(),changed=new Set();
 for(const right of [false,true]){
   const model=trackModel(plan,right);
   assert.equal(model.supports.length,plan.bricks);
@@ -93,11 +96,36 @@ for(const right of [false,true]){
   let passed=0;
   try{
     for(let i=0;i<4;i++)for(const speed of speeds){
-      const r=s.run(i,speed);
-      console.log(right?"rechts":"links",i+1,speed,r.status,r.outlet+1,r.last,r.duration.toFixed(2));
+      const r=s.run(i,speed,0,true);
+      assert.ok(r.motion);
+      r.motion.peak.forEach((v,j)=>{if(v>.1)moved.add(j);});
+      for(const event of r.motion.changes)changed.add(event.index);
+      assert.ok(r.motion.angles.every(a=>a.length===r.trace.length/3));
+      console.log(right?"rechts":"links",i+1,speed,r.status,r.outlet+1,r.last,r.duration.toFixed(2),r.cm.toFixed(1));
       if(r.status==="exit"){goals.add(r.outlet);passed++;}
     }
   }finally{s.free();}
   assert.equal(passed,20);
 }
 assert.equal(goals.size,6);
+
+assert.equal(moved.size,2);
+assert.equal(changed.size,2);
+const long=generateAny("gross","langstrecke",inv,"43",options);
+assert.ok(long.ok,long.error);
+assert.equal(long.network.outputs,6);
+assert.equal(long.network.inputs,1);
+assert.ok(long.stats.cmMean>plan.stats.cmMean*1.5);
+assert.ok(long.stats.min>=40);
+assert.ok(long.used.rocker>=1);
+console.log("Langstrecke",long.stats,long.used);
+for(const right of [false,true]){
+  const solver=await makeSolver(trackModel(long,right));
+  try{
+    for(const speed of speeds){
+      const r=solver.run(0,speed);
+      console.log("Lang",right,speed,r.status,r.outlet+1,r.duration.toFixed(2),r.cm.toFixed(1));
+      assert.equal(r.status,"exit");
+    }
+  }finally{solver.free();}
+}

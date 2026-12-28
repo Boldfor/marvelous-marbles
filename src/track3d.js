@@ -67,7 +67,7 @@ function samplePath(p) {
   const z0 = p.level * LH + BODY_TOP;
   const pts = raw.map((q, i) => {
     const frac = total > 0 ? cum[i] / total : 0;
-    return { p: new THREE.Vector3(q[0], q[1], z0 - (p.drop * frac * LH)), t: null };
+    return { p: new THREE.Vector3(q[0], q[1], z0 - (p.k==="rocker"?1.6*frac*(1-frac)*LH:p.drop*frac*LH)), t: null };
   });
   /* Tangenten (zentrale Differenzen) */
   for (let i = 0; i < pts.length; i++) {
@@ -391,7 +391,7 @@ export function buildTrack(plan, opts) {
         geometry.rotateZ(p.dir * Math.PI / 2);
         geometry.translate(p.ox, p.oy, p.level * LH);
         geometry.computeVertexNormals();
-      } else geometry = geometryFrom(pts, channelOutline(),plan.supports&&p.drop ? (p.level-p.drop)*LH : null);
+      } else geometry = geometryFrom(pts, channelOutline(),plan.supports&&p.drop&&p.k!=="rocker" ? (p.level-p.drop)*LH : null);
       const mesh = new THREE.Mesh(geometry, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
