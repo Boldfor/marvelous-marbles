@@ -1,3 +1,4 @@
+import TrackLab from "./physics/TrackLab";
 import Lab from "./physics/Lab";
 import { networkRow } from "./network";
 import { meshStore, restorePart } from "./importPart";
@@ -145,6 +146,9 @@ export default function App() {
   useEffect(() => { setStepSel(0); setRouteIndex(0); }, [plan]);
   const invView = activeModel && PRESETS[activeModel.set] ? PRESETS[activeModel.set].inv : inv;
   useEffect(() => { setUpto3d(null); }, [plan]);
+  useEffect(()=>{
+    if(tab==="check" && (activeModel || !plan.ok)) setTab("plan");
+  },[tab,activeModel,plan]);
 
   const applyPreset = (id) => { setPresetId(id); setInv({ ...PRESETS[id].inv, ...Object.fromEntries(parts.map(p => [p.id, inv[p.id]])) }); };
   const verdict = (v) => {
@@ -156,6 +160,7 @@ export default function App() {
   const usedOf = (k) => (plan.ok ? (plan.used[k] || 0) : 0);
   const tabs = [
     { id: "plan", label: "🗺️ Bauplan" },
+    ...(!activeModel && plan.ok ? [{id:"check",label:"🔬 Bahn prüfen"}] : []),
     { id: "physics", label: "⚙️ Physik" },
     { id: "models", label: "📖 Fertige Anleitungen" },
     { id: "steps", label: "🧱 Schritt für Schritt" },
@@ -256,7 +261,8 @@ export default function App() {
           ))}
         </div>
 
-        <Lab active={tab==="physics"} parts={parts} selected={selectedPart} select={selectPart}/>
+        {tab==="check" && plan.ok && !activeModel ? <TrackLab plan={plan} seed={seed}/> :
+        <Lab active={tab==="physics"} parts={parts} selected={selectedPart} select={selectPart}/>}
         {plan.error && tab!=="physics" ? (
           <div className="bg-white rounded-2xl shadow p-6">
             <div className="text-3xl mb-2">🤔</div>
@@ -376,7 +382,7 @@ export default function App() {
                 {plan.network ? <li>Entwurf mit {plan.network.outputs} Ausläufen. Bitte prüfe die Anschlüsse, die Stützen und den Kugellauf am echten Modell.</li> : <>
                 <li className="flex gap-2"><span>✅</span><span>Die Bahn führt stetig abwärts, von Ebene {plan.startLevel} bis Ebene 0. Die Kugel muss nie bergauf.</span></li>
                 <li className="flex gap-2"><span>✅</span><span>Alle {plan.stats.trackUsed} Bahnelemente + Start und Ziel {activeModel ? "passen komplett in euer Set (" + (PRESETS[activeModel.set]?.label || "") + ")" : "stammen aus eurem Bestand, nichts fehlt"}.</span></li>
-                <li className="flex gap-2"><span>✅</span><span>Keine Kollisionen: Alle Teile passen sauber nebeneinander bzw. mit mindestens einer Baustein-Höhe Abstand übereinander.</span></li>
+                <li className="flex gap-2"><span>✅</span><span>Die belegten Rasterfelder wurden bei der Planung geprüft. Den Kugellauf kannst du bei generierten Bahnen unter „Bahn prüfen“ testen.</span></li>
                 {plan.stats.crossings > 0 ? (
                   <li className="flex gap-2"><span>🤩</span><span>Spannend: Die Kugel fährt {plan.stats.crossings === 1 ? "einmal" : plan.stats.crossings + "mal"} unter einer anderen Bahnebene hindurch oder darüber hinweg!</span></li>
                 ) : null}

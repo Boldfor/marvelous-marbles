@@ -3,11 +3,11 @@ import * as T from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {diameter,directions,step} from "./units";
 
-export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish}){
+export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish,failed}){
   const host=useRef(null), state=useRef({});
   useEffect(()=>{
     const el=host.current;
-    const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.1,3000);
+    const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.1,10000);
     const renderer=new T.WebGLRenderer({antialias:true});
     renderer.setPixelRatio(Math.min(2,devicePixelRatio));
     renderer.setClearColor(0xf1f5f9);
@@ -15,7 +15,7 @@ export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish}){
     const controls=new OrbitControls(camera,renderer.domElement);
     camera.up.set(0,0,1);
     controls.screenSpacePanning=false;
-    controls.enablePan=false;
+    controls.enablePan=!!model.groups;
     const [w,h,z]=model.dims,span=Math.hypot(w,h,z);
     const focus=new T.Vector3(w/2,h/2,z/2);
     controls.target.copy(focus);
@@ -27,7 +27,11 @@ export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish}){
     const geometry=new T.BufferGeometry();
     geometry.setAttribute("position",new T.BufferAttribute(model.mesh,3));
     geometry.computeVertexNormals();
-    const body=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x7351ca,side:T.DoubleSide,roughness:.65}));
+    const materials=(model.groups||[{color:0x7351ca}]).map(({color,start,count},i)=>{
+      if(model.groups) geometry.addGroup(start,count,i);
+      return new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.65});
+    });
+    const body=new T.Mesh(geometry,model.groups?materials:materials[0]);
     scene.add(body);
     const ball=new T.Mesh(new T.SphereGeometry(diameter/2,36,24),
       new T.MeshStandardMaterial({color:0xffae00,emissive:0x793300,roughness:.3}));
@@ -37,7 +41,7 @@ export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish}){
     for(const s of model.sockets){
       const label=document.createElement("span");
       const entry=s.role==="in";
-      label.textContent=entry?"E"+(++ins):"A"+(++outs);
+      label.textContent=entry?(model.groups?"S":"E")+(++ins):(model.groups?"Z":"A")+(++outs);
       label.className="absolute pointer-events-none rounded-full text-white font-bold text-xs px-2 py-1";
       label.style.background=entry?"#065f46":"#1d4ed8";
       el.appendChild(label);
@@ -61,21 +65,22 @@ export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish}){
       camera.updateProjectionMatrix(); draw();
     });
     resize.observe(el);
-    state.current={ball,draw,frame:0};
+    state.current={ball,draw,materials,frame:0};
     return ()=>{
       resize.disconnect();controls.dispose();renderer.dispose();
-      geometry.dispose();body.material.dispose();ball.material.dispose();ball.geometry.dispose();
+      geometry.dispose();materials.forEach(m=>m.dispose());ball.material.dispose();ball.geometry.dispose();
       el.replaceChildren();
     };
   },[model]);
   useEffect(()=>{
     const s=state.current;
     s.frame=0;
+    s.materials.forEach((m,i)=>m.emissive.setHex(i===failed?0xb91c1c:0));
     const socket=model.sockets.filter(q=>q.role==="in")[inlet];
     if(trace?.length) s.ball.position.fromArray(trace);
     else s.ball.position.set(socket.x,socket.y,socket.z+diameter/2);
     s.draw();
-  },[trace,model,reset,inlet]);
+  },[trace,model,reset,inlet,failed]);
   useEffect(()=>{
     if(!playing||!trace?.length)return;
     const s=state.current;

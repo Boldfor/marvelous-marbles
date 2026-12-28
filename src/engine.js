@@ -187,18 +187,19 @@ function finalize(r, inv, rng, fixedTunnels, minTunnel = 0) {
   let travel = 0;
   for (const p of pieces) {
     const d = p.def;
-    p.entry = tp([0, 0.5], p.dir, [p.ox, p.oy]);
+    const center=d.centered?1:0.5;
+    p.entry = tp([0, center], p.dir, [p.ox, p.oy]);
     /* Exakte Kanal-Geometrie aus dem Datenmodell: Linien und Kreisboegen
        vom lokalen in globale Koordinaten drehen (Winkel um dir*90°). */
     p.path = (d.path || []).map((s) => s.line
       ? { line: [tp(s.line[0], p.dir, [p.ox, p.oy]), tp(s.line[1], p.dir, [p.ox, p.oy])] }
       : { arc: { c: tp(s.arc.c, p.dir, [p.ox, p.oy]), r: s.arc.r, a0: s.arc.a0 + p.dir * 90, a1: s.arc.a1 + p.dir * 90 } });
-    if (p.k === "start") { p.exitPt = tp([2, 0.5], p.dir, [p.ox, p.oy]); }
+    if (p.k === "start") { p.exitPt = tp([2, center], p.dir, [p.ox, p.oy]); }
     else if (p.k === "end") { p.exitPt = null; }
     else {
       const ne = tp([d.exit[0], d.exit[1]], p.dir, [p.ox, p.oy]);
       const nd2 = ndir(p.dir, d.exit[2]);
-      p.exitPt = tp([0, 0.5], nd2, ne);
+      p.exitPt = tp([0, center], nd2, ne);
     }
     /* Grobe Polyline (Segment-Endpunkte) fuer einfachere Nutzer */
     p.chan = [];

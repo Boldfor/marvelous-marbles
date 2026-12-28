@@ -126,3 +126,25 @@ Alle Pläne sind Vorschläge. Stütztürme immer so bauen, dass nichts kippen ka
 ---
 
 *Frohes Kugelbahn-Bauen!* ⚽
+
+### Generierte Bahn prüfen
+
+Unter **Bahn prüfen** simuliert ein lokaler Web Worker eine einzelne Kugel über
+die gesamte generierte Bahn. Die Testreihe verwendet je Start 0,20 bis 0,80 m/s
+in Schritten von 0,15 m/s. Die Felder in der Ergebnistabelle starten die
+Wiedergabe. Ein Wechsel der Bahn oder des Tabs beendet die Prüfung.
+Die Kugel im Bauplan zeigt weiterhin nur den schematischen Verlauf.
+
+Rapier rechnet mit 240 Schritten pro Sekunde. Die Kugel muss die Übergänge
+eines verbundenen Weges in Reihenfolge und dann die Zielmitte überqueren.
+Nach 20 Sekunden ist das Ergebnis offen. Die Trefferquote beschreibt nur die
+getesteten Läufe. Für Standardteile und manuell definierte Formen werden
+Näherungen verwendet, für erkannte Druckteile das lokale Dreiecksnetz.
+Stützen, Fertigungstoleranzen und der Fang im Ziel sind nicht modelliert.
+Die zentrierten Kurvenanschlüsse können bei älteren Bahncodes die generierte
+Anordnung ändern. Feste Anleitungen behalten ihre Koordinaten.
+
+`npm test` prüft unter anderem die Gesamtbahn. Optional testet
+`node scripts/check-track-physics.mjs /pfad/zu/Swirl.3mf` vier Starts mit
+dem lokal bereitgestellten Modell (Maxi, Mittel, Gemischt, Code `test`,
+ein Pflichtteil). Die Datei gehört nicht zum Repository.

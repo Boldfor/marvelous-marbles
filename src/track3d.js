@@ -357,7 +357,7 @@ export function buildTrack(plan, opts) {
         if (p.def.offset) {
           geometry.scale(1/pitch,1/pitch,1/pitch);
           geometry.rotateZ(-p.def.forward*Math.PI/2);
-          geometry.translate(p.def.offset[0],p.def.offset[1]-.5,-p.drop*LH);
+          geometry.translate(p.def.offset[0],p.def.offset[1],-p.drop*LH);
         }
         if (!p.def.offset) geometry.scale(1,1,LH);
         geometry.rotateZ(p.dir * Math.PI / 2);

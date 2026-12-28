@@ -30,6 +30,7 @@ export function prepare(stock, { parts = [], limits = {} }, level) {
     if (defs[d.inv]) throw Error("Doppelte Druckteil-Kennung.");
     defs[d.inv] = d;
   }
+  for(const key of Object.keys(defs)) defs[key]=centered(key,defs[key]);
   const inv = {}, min = {};
   let requiredDrop = 0, availableDrop = 0;
   for (const { inv: key, name } of [...data.partRows, ...custom]) {
@@ -56,4 +57,26 @@ export function prepare(stock, { parts = [], limits = {} }, level) {
 export function accepts(plan, { min, brickCap }) {
   const counts = { ...plan.used, tunnel: plan.tun, bricks: plan.bricks, kugeln: 1 };
   return plan.bricks <= brickCap && Object.entries(min).every(([k,n]) => (counts[k] || 0) >= n);
+}
+
+// Generated layouts use the middle of a two-stud lane. Keep the legacy
+// catalogue coordinates for fixed instructions that reference them.
+function centered(key,d) {
+  const n=d.blk[2], turn=d.exit?.[2];
+  const base={...d,centered:true};
+  if(d.offset){
+    const path=structuredClone(d.path);
+    path[0].line[0]=[0,1];
+    const [x,y]=d.exit;
+    path.at(-1).line[1]=[x+[0,-1,0,1][turn],y+[1,0,-1,0][turn]];
+    return {...base,path};
+  }
+  if(turn===1||turn===3){
+    const left=turn===3;
+    return {...base,blk:[0,left?2-n:0,n,n],exit:left?[n-2,2-n,3]:[n,n,1],
+      path:[{arc:{c:[0,left?2-n:n],r:n-1,a0:left?90:-90,a1:0}}]};
+  }
+  if(turn===2) return {...base,path:[{line:[[0,1],[3,1]]},
+    {arc:{c:[3,3],r:2,a0:-90,a1:90}},{line:[[3,5],[0,5]]}]};
+  return {...base,path:[{line:[[key==="start"?1:0,1],[key==="end"?1:n,1]]}]};
 }

@@ -2,7 +2,7 @@ import R from "@dimforge/rapier3d-compat";
 import {diameter,directions,step} from "./units.js";
 const mm=0.001, radius=diameter*mm/2;
 let ready;
-export async function makeSolver({mesh,dims,sockets}) {
+export async function makeSolver({mesh,dims,sockets,routes}) {
   await (ready ||= R.init());
   if(!mesh?.length || mesh.length%9 || !mesh.every(Number.isFinite)) throw Error("Ungültiges Modell");
   const world=new R.World({x:0,y:0,z:-9.81});
@@ -34,10 +34,12 @@ export async function makeSolver({mesh,dims,sockets}) {
       .setLinearDamping(.08).setAngularDamping(.12).setCcdEnabled(true));
     world.createCollider(R.ColliderDesc.ball(radius).setDensity(1050).setFriction(.24).setRestitution(.18),body);
     const trace=[];
+    let candidates=routes?.[inlet], passed=0, last=s.index;
+    const limit=routes?20:6;
     let status="timeout", outlet=-1, duration=0, peak=speed, final=speed, quiet=0;
     let prev=body.translation();
     if(record) trace.push(prev.x*1000,prev.y*1000,prev.z*1000);
-    for(let i=1;i<=6/step;i++){
+    for(let i=1;i<=limit/step;i++){
       world.step();
       const p=body.translation(), vel=body.linvel();
       duration=i*step;
@@ -45,14 +47,25 @@ export async function makeSolver({mesh,dims,sockets}) {
       if(!Number.isFinite(final+p.x+p.y+p.z)) throw Error("Numerischer Fehler beim Kugellauf");
       peak=Math.max(peak,final);
       if(record) trace.push(p.x*1000,p.y*1000,p.z*1000);
-      outlet=exits.findIndex(e=>{
+      const crosses=(e,width=6,tolerance=5)=>{
         const [a,b]=directions[e.dir];
         const x=p.x*1000-e.x,y=p.y*1000-e.y;
         const before=(prev.x*1000-e.x)*a+(prev.y*1000-e.y)*b;
-        return before<0 && x*a+y*b>=0 && Math.abs(x*b-y*a)<6 &&
-          Math.abs(p.z*1000-e.z-diameter/2)<5 && vel.x*a+vel.y*b>0;
-      });
-      if(outlet>=0){status="exit";break;}
+        return before<0 && x*a+y*b>=0 && Math.abs(x*b-y*a)<width &&
+          Math.abs(p.z*1000-e.z-diameter/2)<tolerance && vel.x*a+vel.y*b>0;
+      };
+      if(candidates){
+        const match=candidates.filter(r=>r.gates[passed] && crosses(r.gates[passed],13,13));
+        if(match.length){
+          candidates=match;
+          last=match[0].gates[passed++].index;
+        }
+      }
+      outlet=exits.findIndex(e=>crosses(e));
+      if(outlet>=0){
+        status=!candidates||candidates.some(r=>r.goal===outlet&&r.gates.length===passed)?"exit":"offroute";
+        break;
+      }
       if(p.z<0 || p.x< -radius || p.y< -radius || p.x>dims[0]*mm+radius || p.y>dims[1]*mm+radius){
         status="lost";break;
       }
@@ -61,7 +74,7 @@ export async function makeSolver({mesh,dims,sockets}) {
       prev=p;
     }
     world.removeRigidBody(body);
-    return {inlet,speed,offset,status,outlet,duration,peak,final,trace};
+    return {inlet,speed,offset,status,outlet,duration,peak,final,trace,last,passed};
   }
   return {triangles:indices.length/3,run,free:()=>world.free(),entries,exits};
 }

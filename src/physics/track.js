@@ -1,0 +1,64 @@
+import data from "../pieces.json" with {type:"json"};
+import {directions,pitch,rise,floor} from "./units.js";
+import {standard} from "./standard.js";
+
+export const speeds=[.2,.35,.5,.65,.8];
+
+// Build one static collision mesh. Sensors only observe crossings, never
+// constrain the ball or transfer its velocity between components.
+export function trackModel(plan){
+  const [left,top,w,h]=plan.bbox;
+  const groups=[],chunks=[],entries=[],exits=[],gates=[];
+  let count=0,height=0,hub;
+  for(const [index,p] of plan.pieces.entries()){
+    const d=p.def,network=d.shape==="network";
+    const bottom=network?0:(p.level-p.drop)*rise;
+    const [a,b]=directions[p.dir];
+    const gate=(pt,dir,z)=>({x:(pt[0]-left)*pitch,y:(pt[1]-top)*pitch,z,dir,index});
+    if(network) hub=index;
+    else {
+      const entry=gate(p.entry,p.dir,p.level*rise+floor);
+      gates[index]=entry;
+      if(p.k==="start"||p.inlet){
+        const dist=p.inlet?0:14;
+        entries.push({...entry,x:entry.x+a*dist,y:entry.y+b*dist,role:"in",dir:(p.dir+2)%4});
+      }
+      if(p.k==="end") exits.push({...entry,x:entry.x+a*16,y:entry.y+b*16,role:"out"});
+      if(p.inlet) gates[index]=gate(p.exitPt,p.dir,bottom+floor);
+    }
+    let raw,x,y,dir=p.dir;
+    if(d.offset){
+      if(!d.mesh?.length) throw Error("Druckmodell fehlt. Bitte erneut importieren.");
+      raw=d.mesh;
+      dir=(dir-(d.forward||0)+4)%4;
+      x=(p.ox-left+a*d.offset[0]-b*d.offset[1])*pitch;
+      y=(p.oy-top+b*d.offset[0]+a*d.offset[1])*pitch;
+    } else {
+      const key=d.shape||p.k;
+      const model=standard(key,!!p.tunnel,d);
+      raw=model.mesh;
+      x=(p.entry[0]-left)*pitch+b*model.sockets[0].y;
+      y=(p.entry[1]-top)*pitch-a*model.sockets[0].y;
+    }
+    const [u,v]=directions[dir],chunk=new Float32Array(raw.length);
+    for(let i=0;i<raw.length;i+=3){
+      chunk[i]=x+u*raw[i]-v*raw[i+1];
+      chunk[i+1]=y+v*raw[i]+u*raw[i+1];
+      chunk[i+2]=bottom+raw[i+2];
+      height=Math.max(height,chunk[i+2]);
+    }
+    groups.push({start:count/3,count:chunk.length/3,color:d.color||data.colors[p.k]||"#64748b",name:d.name});
+    chunks.push(chunk);
+    count+=chunk.length;
+  }
+  const mesh=new Float32Array(count);
+  let pos=0;
+  for(const chunk of chunks){mesh.set(chunk,pos);pos+=chunk.length;}
+  const routes=entries.map((s,i)=>exits.flatMap((e,j)=>{
+    if(!plan.network) return [{goal:j,gates:gates.slice(1)}];
+    if(!plan.network.edges.some(edge=>edge.inlet===i+1&&edge.outlet===j+1)) return [];
+    return [{goal:j,gates:[{...gates[s.index],index:hub},
+      ...gates.filter((g,k)=>plan.pieces[k].outlet===j+1)]}];
+  }));
+  return {mesh,dims:[w*pitch,h*pitch,height],groups,sockets:[...entries,...exits],routes};
+}
