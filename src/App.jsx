@@ -1,3 +1,4 @@
+import SupportPlan,{Materials} from "./SupportPlan";
 import SetPicker from "./SetPicker";
 import {stock,corrections,restoreInventory} from "./inventory";
 import Selection from "./physics/Selection";
@@ -140,13 +141,13 @@ export default function App() {
   }, [flash]);
 
   const [searching,setSearching]=useState(false);
-  const settings=useMemo(()=>({size,style,inv,parts:usable,limits,multi,plates}),[size,style,inv,usable,limits,multi,plates]);
+  const settings=useMemo(()=>({size,style,inv,parts:usable,limits,multi,plates,counts}),[size,style,inv,usable,limits,multi,plates,counts]);
   const genPlan = useMemo(() => {
     if(parts.some(p=>p.dims && !p.mesh && !p.restoreFailed)) return {error:"Druckteile werden lokal eingelesen …"};
     if(parts.some(p=>(p.pending || p.restoreFailed) && limits[p.id]?.min>0)) return {error:"Ein Pflichtteil ist noch nicht planbar. Prüfe den Import unter Mein Bestand."};
-    try { return generateAny(size, style, inv, seed, { limits, parts: usable, multi, plates }); }
+    try { return generateAny(size, style, inv, seed, { limits, parts: usable, multi, plates, counts }); }
     catch (e) { return { error: "Unerwarteter Fehler: " + e.message }; }
-  }, [size, style, inv, parts, limits, seed, multi, plates]);
+  }, [size, style, inv, parts, limits, seed, multi, plates, counts]);
   const modelPlans = useMemo(() => MODELS.map((m) => {
     try { return { model: m, plan: buildModelPlan(m) }; }
     catch (e) { return { model: m, plan: { error: "Unerwarteter Fehler: " + e.message } }; }
@@ -317,7 +318,7 @@ export default function App() {
                 <Chip tone="bg-amber-100 text-amber-800">{plan.stats.slides} Rutschen</Chip>
                 {plan.stats.crossings > 0 ? <Chip tone="bg-purple-100 text-purple-700">{plan.stats.crossings}× Über-/Unterführung!</Chip> : null}
                 {plan.tun > 0 ? <Chip tone="bg-blue-100 text-blue-700">{plan.tun} Tunnel</Chip> : null}
-                <Chip tone="bg-orange-100 text-orange-800">{plan.towers.length} Stütztürme (ca. {plan.bricks} Bausteine)</Chip>
+                <Chip tone="bg-orange-100 text-orange-800">{plan.supports?plan.bricks+" Stützsteine in "+(plan.supports.blocks.at(-1).z+1)+" Lagen":plan.towers.length+" Stütztürme (ca. "+plan.bricks+" Bausteine)"}</Chip>
               </div>
               <div className="flex flex-wrap items-center gap-2 mb-4">
                 <div className="flex flex-wrap rounded-xl overflow-hidden border border-slate-200">
@@ -368,7 +369,7 @@ export default function App() {
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#008D36] align-middle" /> Rutschen & Wenderutschen</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#607D8B] align-middle" /> Tunneldach</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#90A4AE] align-middle" /> Start/Ziel</span>
-                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-white border border-slate-300 align-middle" /> Stützturm aus weißen Bausteinen (Zahl = Höhe)</span>
+                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-white border border-slate-300 align-middle" /> Unterkonstruktion aus weißen Steinen</span>
                 {plan.network ? <span>Violett zeigt dein Druckteil. Die Kugel folgt einem möglichen Weg. Tempo und Ausgang sind nicht vorhergesagt.</span> : <span>Die Animation zeigt den geplanten Weg. Im Tab „Physik“ kannst du einzelne Teile prüfen.</span>}
               </div>
             </div>
@@ -411,7 +412,7 @@ export default function App() {
                   <li className="flex gap-2"><span>✅</span><span>Automatisch nachgerechnet: Alle {plan.pieces.length} Teile schließen lückenlos aneinander an, keines kollidiert, und die Kugel kommt genau auf Ebene 0 an.</span></li>
                 ) : null}
                 </>}
-                {invView.bricks > 0 && plan.bricks > invView.bricks ? (
+                {plan.supports?<li>{plan.bricks} Stützsteine sind nach Format eingeplant. Den lagenweisen Aufbau findest du unter „Schritt für Schritt“.</li>:invView.bricks > 0 && plan.bricks > invView.bricks ? (
                   <li className="flex gap-2"><span>⚠️</span><span>Für die Stütztürme braucht ihr ca. {plan.bricks} Bausteine, im Set sind {invView.bricks}. Ergänzt einfach mit euren übrigen Duplo-Steinen.</span></li>
                 ) : invView.bricks === 0 ? (
                   <li className="flex gap-2"><span>ℹ️</span><span>Für die {plan.towers.length} Stütztürme braucht ihr ca. {plan.bricks} Bausteine: Nutzt dafür eure vorhandenen Klemmbausteine (Duplo).</span></li>
@@ -429,7 +430,7 @@ export default function App() {
             </div>
 
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 leading-relaxed">
-              <b>Tipp zum Bauen:</b> Legt zuerst die Grundplatte(n) oder baut frei auf dem Tisch. Die weißen Türme im Plan zeigen, wo Stütztürme stehen (Zahl = Höhe in Bausteinen). Rutscht eine Bahn unter einer anderen hindurch, steht der Turm etwas versetzt daneben. Und: Der Plan ist ein Vorschlag, wenn etwas nicht sofort klappt, darf die Bahn ruhig leicht abweichen, Hauptsache, die Kugel rollt!
+              {plan.supports?<>Prüfe beim Aufbau die Verbindung der Platten, die Auflage des Druckteils und die Standfestigkeit hoher Stützen.</>:<><b>Tipp zum Bauen:</b> Legt zuerst die Grundplatte(n) oder baut frei auf dem Tisch. Die weißen Türme im Plan zeigen, wo Stütztürme stehen (Zahl = Höhe in Bausteinen). Rutscht eine Bahn unter einer anderen hindurch, steht der Turm etwas versetzt daneben. Und: Der Plan ist ein Vorschlag, wenn etwas nicht sofort klappt, darf die Bahn ruhig leicht abweichen, Hauptsache, die Kugel rollt!</>}
             </div>
           </div>
         ) : null}
@@ -499,6 +500,7 @@ export default function App() {
               </ol>
             </div>
 
+            {plan.supports&&<SupportPlan plan={plan}/>}
             <div className="bg-white rounded-2xl shadow p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h3 className="font-bold">
@@ -520,7 +522,7 @@ export default function App() {
               <p className="text-xs text-slate-500 mt-2">Orange: das Teil aus dem gewählten Schritt. Halbtransparent: Rest der Bahn, der noch fehlt.</p>
             </div>
 
-            <div className="bg-white rounded-2xl shadow p-5">
+            {!plan.supports&&<div className="bg-white rounded-2xl shadow p-5">
               <h3 className="font-bold mb-3">Phase 1: Stütztürme ({plan.towers.length} Stück, ca. {plan.bricks} Bausteine)</h3>
               <div className="grid sm:grid-cols-2 gap-2">
                 {plan.towers.map((t, i) => (
@@ -532,7 +534,7 @@ export default function App() {
                 ))}
               </div>
               <p className="text-xs text-slate-500 mt-2">Tipp: Türme aus 2×2 oder 2×4 Steinen, oben eine flache Auflagefläche. Bei langen Bahnen mittig einen Extra-Stein, wenn etwas wackelt.</p>
-            </div>
+            </div>}
 
             <div className="grid md:grid-cols-2 gap-4">
               {plan.pieces.map((p, i) => {
@@ -583,7 +585,7 @@ export default function App() {
                   const isBricks = row.inv === "bricks";
                   const isKugeln = row.inv === "kugeln";
                   const used = isBricks ? plan.bricks : isKugeln ? 1 : row.inv === "tunnel" ? plan.tun : usedOf(row.inv);
-                  const have = invView[row.inv] || 0;
+                  const have = isBricks&&plan.supports ? Math.min(invView.bricks, Object.values(plan.supports.stock).reduce((a,b)=>a+b,0)-plan.supports.stock.tiles) : invView[row.inv] || 0;
                   const show = used > 0 || !isBricks && !isKugeln;
                   if (!show) return null;
                   const okHave = isBricks ? (have === 0 || have >= used) : have >= used;
@@ -602,6 +604,7 @@ export default function App() {
                 })}
               </tbody>
             </table>
+            {plan.supports&&<Materials supports={plan.supports}/>}
             <p className="text-xs text-slate-500 mt-3">
               Legt alle Teile bereit, bevor ihr anfangt: Dann geht das Bauen viel schneller. Die Kugeln sind natürlich nur zum Spielen, nicht zum Verbauen. 😉
             </p>

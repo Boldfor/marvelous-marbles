@@ -1,3 +1,4 @@
+import {brickStock,fitSupports} from "./supports.js";
 import { networkPlan } from "./network.js";
 /* ============================================================
    Hubelino Bahn-Generator
@@ -243,6 +244,7 @@ function generate(sizeKey, styleKey, stock, seedStr, options = {}) {
   let config;
   try { config = prepare(stock, options, P.level); }
   catch (e) { return { error: e.message }; }
+  const formats=brickStock(options.counts);
   const { inv, min, custom, availableDrop, requiredDrop } = config;
   const trackTotal = [...new Set([...TRACK.map(k => D[k].inv), ...custom.map(d => d.inv)])]
     .reduce((n, k) => n + inv[k], 0);
@@ -258,6 +260,7 @@ function generate(sizeKey, styleKey, stock, seedStr, options = {}) {
     const r = attempt(rng, P, styleKey, inv, height, target + Math.floor(rng() * 7) - 3, config);
     if (r) {
       const plan = finalize(r, inv, rng, undefined, min.tunnel);
+      if(formats&&!fitSupports(plan,formats,min.bricks||0,inv.bricks))continue;
       if (accepts(plan, config)) return plan;
     }
   }

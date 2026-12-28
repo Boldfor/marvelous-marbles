@@ -140,7 +140,7 @@ eines verbundenen Weges in Reihenfolge und dann die Zielmitte überqueren.
 Nach 20 Sekunden ist das Ergebnis offen. Die Trefferquote beschreibt nur die
 getesteten Läufe. Für Standardteile und manuell definierte Formen werden
 Näherungen verwendet, für erkannte Druckteile das lokale Dreiecksnetz.
-Stützen, Fertigungstoleranzen und der Fang im Ziel sind nicht modelliert.
+Bei hinterlegten Steinformaten zählen die Stützen als Hindernisse. Fertigungstoleranzen und der Fang im Ziel sind nicht modelliert.
 Die zentrierten Kurvenanschlüsse können bei älteren Bahncodes die generierte
 Anordnung ändern. Feste Anleitungen behalten ihre Koordinaten.
 
@@ -185,11 +185,28 @@ Die bisherige Planung bleibt bei deaktivierter Option erhalten.
 
 Die Zweige wachsen von den Anschlüssen aus. Die oberen Strecken können
 untere Rinnen auf langen Geraden überspannen. Beide Brückenenden bleiben
-frei für Stützen. Die Planung schätzt die benötigten Steinlagen mit 2 × 2
-Auflagen. Die tatsächliche Verteilung der Steinformate, die Klemmung am
-Druckteil und die Kippsicherheit müssen beim Aufbau geprüft werden.
+frei für Stützen. Die Planung verteilt die Last auf 2 × 2 Auflagen. Die
+Klemmung am Druckteil und die Kippsicherheit müssen beim Aufbau geprüft werden.
 
 Beispiel mit Maxi und Mega, je einmal, ohne Bestandskorrekturen, mit
 Swirl als einzigem Pflichtteil, Groß, Gemischt, Mehrstöckig und Code
 `43`. Der optionale Test `node scripts/check-multilevel.mjs /pfad/zu/Swirl.3mf`
 prüft auch Anschlüsse, Belegung und die 20 vollständigen Kugelläufe.
+
+### Unterkonstruktion mit Set-Steinen
+
+Der Generator verwendet die Stückzahlen aus den Herstellerbildern von
+[Maxi 420572](https://hubelino.de/products/baukasten-maxi-213-teilig) und
+[Mega 420633](https://hubelino.de/products/baukasten-mega-585-teilig).
+Die glatten Decksteine werden separat gezählt. Bei Setmischungen mit
+weiteren Bausteinformen ohne hinterlegten Bestand und bei festen
+Anleitungen bleibt es bei der bisherigen Schätzung.
+
+Für jede Lage werden benachbarte Auflagen zusammengefasst. Die Suche
+variiert die Ausrichtung, bevorzugt längere Steine und prüft Bestand
+und Mengenlimits. Sie liefert keine Garantie für das globale Minimum.
+Die Ansicht „Schritt für Schritt“ nummeriert jede Lage einzeln.
+„Stückliste“ zeigt den Verbrauch pro Format. Gesamtmengenänderungen
+ergänzen keine unbekannten Steinformate. Die Physik berücksichtigt die
+Steine als feste Quader. Noppen, Klemmkraft und Kippstabilität sind
+am echten Aufbau zu prüfen.

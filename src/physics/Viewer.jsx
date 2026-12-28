@@ -33,6 +33,14 @@ export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish,fa
     });
     const body=new T.Mesh(geometry,model.groups?materials:materials[0]);
     scene.add(body);
+    let supports;
+    if(model.supports){
+      supports=new T.InstancedMesh(new T.BoxGeometry(1,1,1),
+        new T.MeshStandardMaterial({color:0xe2e8f0}),model.supports.length);
+      model.supports.forEach((b,i)=>supports.setMatrixAt(i,
+        new T.Matrix4().makeScale(b.w-.5,b.h-.5,b.d-.5).setPosition(b.x,b.y,b.z)));
+      scene.add(supports);
+    }
     const ball=new T.Mesh(new T.SphereGeometry(diameter/2,36,24),
       new T.MeshStandardMaterial({color:0xffae00,emissive:0x793300,roughness:.3}));
     scene.add(ball);
@@ -69,6 +77,7 @@ export default function Viewer({model,inlet,trace,playing,rate,reset,onFinish,fa
     return ()=>{
       resize.disconnect();controls.dispose();renderer.dispose();
       geometry.dispose();materials.forEach(m=>m.dispose());ball.material.dispose();ball.geometry.dispose();
+      if(supports){supports.dispose();supports.geometry.dispose();supports.material.dispose();}
       el.replaceChildren();
     };
   },[model]);

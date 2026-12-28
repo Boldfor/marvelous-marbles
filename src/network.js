@@ -1,3 +1,4 @@
+import {brickStock,fitSupports} from "./supports.js";
 import {multilevel} from "./multilevel.js";
 const dirs=[[1,0],[0,1],[-1,0],[0,-1]];
 const move=([x,y],dir,n)=>[x+dirs[dir][0]*n,y+dirs[dir][1]*n];
@@ -44,7 +45,8 @@ export function networkPlan(part, stock, limits, grid, defs, rng, options, style
   const port=p=>[left+p.xy[0],top+p.xy[1]];
   const edges=routes.filter(r=>ports[r.from].role==="in"&&ports[r.to].role==="out")
     .map(r=>({...r,inlet:inputs.findIndex(p=>p.id===r.from)+1,outlet:outputs.findIndex(p=>p.id===r.to)+1}));
-  if(options?.multi) return multilevel({part,inputs,outputs,edges,hub,cap,need,limits,defs,rng,style,grid,plates:options.plates});
+  const formats=brickStock(options?.counts);
+  if(options?.multi) return multilevel({formats,part,inputs,outputs,edges,hub,cap,need,limits,defs,rng,style,grid,plates:options.plates});
   for(let attempt=0;attempt<160;attempt++){
     const pieces=[],towers=[],used={[part.id]:1},occupied=new Set();
     function place(piece,first=false) {
@@ -103,10 +105,11 @@ export function networkPlan(part, stock, limits, grid, defs, rng, options, style
     for(const p of pieces) if(p.def.tun && tun<need("tunnel")) { p.tunnel=true; tun++; }
     const bricks=towers.reduce((sum,t)=>sum+t.h,0);
     const counts={...used,bricks,kugeln:1,tunnel:tun};
-    if(Object.keys(limits).some(k=>(counts[k]||0)<need(k) || (counts[k]||0)>cap(k))) continue;
-    return {ok:true,network:{inputs:inputs.length,outputs:outputs.length,edges},pieces,used,towers,bricks,
+    if(Object.keys(limits).filter(k=>!formats||k!=="bricks").some(k=>(counts[k]||0)<need(k) || (counts[k]||0)>cap(k))) continue;
+    const plan={ok:true,network:{inputs:inputs.length,outputs:outputs.length,edges},pieces,used,towers,bricks,
       startLevel,bbox:[0,0,width,height],name:part.name+" · "+outputs.length+" Ziele",tun,
       stats:{turns:used.c2||0,slides:pieces.filter(q=>q!==hub&&q.drop).length,crossings:0,trackUsed:pieces.length-outputs.length}};
+    if(!formats||fitSupports(plan,formats,need("bricks"),cap("bricks")))return plan;
   }
   return fail("Keine passende Verzweigung gefunden. Prüfe Rutschen, Geraden, Ziele und Pflichtteile oder wähle eine größere Bahn.");
 }

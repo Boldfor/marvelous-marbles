@@ -7,8 +7,9 @@ import {trackModel,speeds} from "../src/physics/track.js";
 import {makeSolver} from "../src/physics/solver.js";
 
 const part=await importPart(new File([await readFile(process.argv[2])],"fixture.3mf"));
-const inv={...stock({maxi213:1,mega585:1}),[part.id]:1};
-const options={parts:[part],multi:true,plates:3,limits:{[part.id]:{min:1}}};
+const counts={maxi213:1,mega585:1};
+const inv={...stock(counts),[part.id]:1};
+const options={counts,parts:[part],multi:true,plates:3,limits:{[part.id]:{min:1}}};
 const plan=generateAny("gross","gemischt",inv,"43",options);
 assert.ok(plan.ok,plan.error);
 console.log(plan.stats,plan.bricks,plan.tun,plan.startLevel,plan.used);
@@ -16,8 +17,9 @@ assert.equal(plan.pieces.length,117);
 assert.equal(plan.used.terminal,8);
 assert.equal(plan.network.feet,4);
 assert.ok(plan.stats.crossings>0);
-assert.ok(plan.bricks<=inv.bricks && plan.bricks>377);
-assert.equal(plan.towers.reduce((n,t)=>n+t.h,0),plan.bricks);
+console.log(plan.supports.used);
+assert.ok(plan.bricks<=inv.bricks && plan.bricks===plan.supports.blocks.length);
+assert.equal(plan.towers.reduce((n,t)=>n+t.h,0),454);
 for(const [id,n] of Object.entries(plan.used))assert.ok(n<=inv[id]);
 for(const type of ["inlet","outlet"])for(let i=1;i<=4;i++){
   const path=plan.pieces.filter(q=>q[type]===i);
@@ -48,10 +50,22 @@ for(const t of plan.towers){
   for(let x=t.cell[0];x<t.cell[0]+2;x++)for(let y=t.cell[1];y<t.cell[1]+2;y++){
     const id=x+","+y;
     assert.ok(!supports.has(id),id);
-    assert.ok(!occupied.has(id)||occupied.get(id).level>=t.h,id);
+    assert.ok(!occupied.has(id)||occupied.get(id).level-occupied.get(id).drop>=t.h,id);
     supports.add(id);
   }
 }
+const required=new Set();
+for(const {cell:[x,y],h} of plan.towers)for(let z=0;z<h;z++)
+  for(let i=0;i<2;i++)for(let j=0;j<2;j++)required.add([x+i,y+j,z].join());
+const used={};
+for(const b of plan.supports.blocks){
+  assert.ok(b.w===2||b.h===2);
+  assert.equal(b.w*b.h,b.n*2);
+  used[b.n]=(used[b.n]||0)+1;
+  assert.ok(used[b.n]<=plan.supports.stock[b.n]);
+  for(let i=0;i<b.w;i++)for(let j=0;j<b.h;j++)assert.ok(required.delete([b.x+i,b.y+j,b.z].join()));
+}
+assert.equal(required.size,0);
 for(const style of ["kurvenreich","rasant"]){
   const variant=generateAny("gross",style,inv,"43",options);
   assert.ok(variant.ok,variant.error);
@@ -60,6 +74,7 @@ for(const style of ["kurvenreich","rasant"]){
 assert.ok(!generateAny("gross","gemischt",inv,"43",{...options,plates:0}).ok);
 assert.ok(!generateAny("gross","gemischt",inv,"43",{...options,limits:{...options.limits,terminal:{max:7}}}).ok);
 const model=trackModel(plan);
+assert.equal(model.supports.length,plan.bricks);
 assert.equal(model.routes.length,4);
 assert.ok(model.routes.every(r=>r.length===4 && r.every(e=>e.gates.length===29)));
 const goals=new Set();

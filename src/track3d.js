@@ -123,8 +123,13 @@ function extrudeAlong(samples, outline) {
   return { positions, indices };
 }
 
-function geometryFrom(samples, outline) {
+function geometryFrom(samples, outline, base) {
   const { positions, indices } = extrudeAlong(samples, outline);
+  // Only the two bottom corners of each channel section rest on the bearing.
+  if(base!=null)for(let i=0;i<positions.length;i+=outline.length*3){
+    positions[i+2]=base;
+    positions[i+5]=base;
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);
@@ -295,7 +300,7 @@ function buildPlate(plan) {
   }
   /* bebaute Zellen auf Ebene 0 */
   const occ = new Set();
-  if(plan.network?.plates)for(const t of plan.towers)for(let x=0;x<t.width;x++)for(let y=0;y<t.width;y++)
+  if(plan.supports||plan.network?.plates)for(const t of plan.towers)for(let x=0;x<t.width;x++)for(let y=0;y<t.width;y++)
     occ.add((t.cell[0]+x)+","+(t.cell[1]+y));
   for (const p of plan.pieces) {
     const bottom = p.level - p.drop;
@@ -342,7 +347,15 @@ export function buildTrack(plan, opts) {
 
   if (o.showTowers !== false) {
     const towerMat = new THREE.MeshStandardMaterial({ color: "#F4F4F0", roughness: 0.7 });
-    for (const t of plan.towers) root.add(buildTower(t, towerMat));
+    if(plan.supports){
+      for(const b of plan.supports.blocks){
+        const brick=new THREE.Mesh(new THREE.BoxGeometry(b.w-.04,b.h-.04,BRICK_H),towerMat);
+        brick.position.set(b.x+b.w/2,b.y+b.h/2,b.z*LH+BRICK_H/2);
+        brick.castShadow=true;
+        brick.receiveShadow=true;
+        root.add(brick);
+      }
+    }else for (const t of plan.towers) root.add(buildTower(t, towerMat));
   }
 
   plan.pieces.forEach((p, index) => {
@@ -376,7 +389,7 @@ export function buildTrack(plan, opts) {
         geometry.rotateZ(p.dir * Math.PI / 2);
         geometry.translate(p.ox, p.oy, p.level * LH);
         geometry.computeVertexNormals();
-      } else geometry = geometryFrom(pts, channelOutline());
+      } else geometry = geometryFrom(pts, channelOutline(),plan.supports&&p.drop ? (p.level-p.drop)*LH : null);
       const mesh = new THREE.Mesh(geometry, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;

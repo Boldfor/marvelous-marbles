@@ -64,5 +64,9 @@ export function trackModel(plan){
     return [{goal:j,gates:[...approach.slice(1),port,
       ...gates.filter((g,k)=>plan.pieces[k].outlet===j+1)]}];
   }));
-  return {mesh,dims:[w*pitch,h*pitch,height],groups,sockets:[...entries,...exits],routes};
+  const supports=plan.supports?.blocks.map(b=>({
+    x:(b.x-left+b.w/2)*pitch,y:(b.y-top+b.h/2)*pitch,z:(b.z+.5)*rise,
+    w:b.w*pitch,h:b.h*pitch,d:rise
+  }));
+  return {mesh,supports,dims:[w*pitch,h*pitch,height],groups,sockets:[...entries,...exits],routes};
 }

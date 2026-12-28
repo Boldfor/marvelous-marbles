@@ -2,7 +2,7 @@ import R from "@dimforge/rapier3d-compat";
 import {diameter,directions,step} from "./units.js";
 const mm=0.001, radius=diameter*mm/2;
 let ready;
-export async function makeSolver({mesh,dims,sockets,routes}) {
+export async function makeSolver({mesh,dims,sockets,routes,supports}) {
   await (ready ||= R.init());
   if(!mesh?.length || mesh.length%9 || !mesh.every(Number.isFinite)) throw Error("Ungültiges Modell");
   const world=new R.World({x:0,y:0,z:-9.81});
@@ -14,6 +14,10 @@ export async function makeSolver({mesh,dims,sockets,routes}) {
   const flags=R.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED | R.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES;
   const collider=R.ColliderDesc.trimesh(positions,indices,flags);
   const track=world.createCollider(collider.setFriction(.24).setRestitution(.18));
+  for(const b of supports||[]){
+    world.createCollider(R.ColliderDesc.cuboid(b.w*mm/2,b.h*mm/2,b.d*mm/2)
+      .setTranslation(b.x*mm,b.y*mm,b.z*mm).setFriction(.24).setRestitution(.18));
+  }
   const ball=new R.Ball(radius);
   const identity={x:0,y:0,z:0,w:1};
   const entries=sockets.filter(s=>s.role==="in");

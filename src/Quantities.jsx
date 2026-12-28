@@ -17,7 +17,7 @@ export default function Quantities({ rows, inv, limits, onStock, onLimits, plan 
   return <>
     <h3 className="font-bold">Welche Teile sollen in die Bahn?</h3>
     <p className="text-sm text-slate-600 my-2">Minimum 1 macht ein Teil zur Pflicht. Maximum 0 schließt es aus.
-      Leere Felder lassen den ganzen Bestand zu. Stützen sind geschätzt und werden nur bei einer Vorgabe begrenzt.
+      Leere Felder lassen den ganzen Bestand zu. {plan.supports?"Die Stützsteine sind nach Format in der Stückliste aufgeschlüsselt.":"Die Stützen sind geschätzt."}
       Die Regeln gelten für neu berechnete Bahnen.</p>
     <button className="text-sm text-sky-700 mb-3" onClick={() => onLimits({})}>Alle Mengenvorgaben löschen</button>
     <div className="grid gap-x-2 gap-y-3 items-center text-xs" style={{gridTemplateColumns:"minmax(0,1fr) repeat(3, minmax(44px, 13%)) 12%"}}>

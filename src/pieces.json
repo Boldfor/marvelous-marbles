@@ -140,12 +140,14 @@
       "inv": { "s2": 8, "s4": 2, "s8": 3, "c2": 6, "c4": 7, "w6": 5, "x2": 1, "r2": 3, "r4": 8, "r8": 0, "cr4": 0, "wr6": 0, "tunnel": 4, "terminal": 3, "bricks": 67, "kugeln": 4 }
     },
     "maxi213": {
+      "brickStock": {"1": 20, "2": 44, "3": 16, "4": 20, "6": 8, "8": 8, "tiles": 2},
       "short": "Maxi", "parts": 213, "plates": 1,
       "label": "Baukasten maxi (213 Teile)",
       "desc": "213 Teile: 90 Bahnelemente, 118 Bausteine, 1 Grundplatte, 4 Kugeln",
       "inv": { "s2": 12, "s4": 8, "s8": 4, "c2": 12, "c4": 8, "w6": 5, "x2": 1, "r2": 4, "r4": 8, "r8": 0, "cr4": 8, "wr6": 8, "tunnel": 8, "terminal": 4, "bricks": 118, "kugeln": 4 }
     },
     "mega585": {
+      "brickStock": {"1": 84, "2": 146, "3": 52, "4": 43, "6": 23, "8": 25, "tiles": 4},
       "short": "Mega", "parts": 585, "plates": 2,
       "label": "Baukasten mega (585 Teile)",
       "desc": "585 Teile: 162 Bahnelemente, 377 Bausteine, 18 Sonderbauteile, 2 Grundplatten, 26 Kugeln",

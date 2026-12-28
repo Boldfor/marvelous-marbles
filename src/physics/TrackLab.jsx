@@ -96,6 +96,6 @@ function Session({model,name,seed}){
               className={"w-full rounded-lg p-2 "+(r.status==="exit"?"bg-emerald-100 text-emerald-900":"bg-amber-100 text-amber-900")+(selected===k?" ring-2 ring-slate-700":"")}>{outcome(r)}</button>:"–"}</td>;
           })}</tr>)}</tbody></table>
     </div>}
-    <p className="text-xs text-slate-500">Modelltest mit einer 24,5-mm-Kugel. Standardrinnen, Start und Ziel sind angenähert. Importierte Modelle mit erkannten Anschlüssen verwenden die Druckgeometrie. Stütztürme, Drucktoleranzen und die Rückhaltung im Ziel werden nicht geprüft. Ein Zeitlimit lässt den Ausgang offen.</p>
+    <p className="text-xs text-slate-500">Modelltest mit einer 24,5-mm-Kugel. Standardrinnen, Start und Ziel sind angenähert. Importierte Modelle mit erkannten Anschlüssen verwenden die Druckgeometrie. {model.supports?"Die Stützsteine sind feste Hindernisse. Die Standfestigkeit bleibt ungeprüft.":"Stütztürme sind nicht simuliert."} Drucktoleranzen und die Rückhaltung im Ziel werden nicht geprüft. Ein Zeitlimit lässt den Ausgang offen.</p>
   </section>;
 }

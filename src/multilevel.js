@@ -1,3 +1,4 @@
+import {fitSupports} from "./supports.js";
 // Grow every arm outwards from the detected ports. For an inlet, reverse
 // both the order and the direction of the pieces before exposing the plan.
 const dirs=[[1,0],[0,1],[-1,0],[0,-1]];
@@ -23,8 +24,11 @@ function segment(k,d,pos,dir,z,arm){
     label:inlet?"Einlauf "+inlet:"Auslauf "+outlet};
 }
 
-export function multilevel({part,inputs,outputs,edges,hub,cap,need,limits,defs,rng,style,grid,plates}){
+export function multilevel({formats,part,inputs,outputs,edges,hub,cap,need,limits,defs,rng,style,grid,plates}){
   const fail=error=>({error});
+  // Keep the original search budget for seeded layouts. Apply manual
+  // quantity limits to the packed bricks, not the number of bearing pads.
+  const padBudget=formats?Object.values(formats).reduce((a,b)=>a+b,0):cap("bricks");
   const terminals=inputs.length+outputs.length;
   if(cap("terminal")<terminals) return fail("Mehrstöckig braucht "+terminals+" Start- und Zielstücke. Bitte Bestand und Höchstmenge prüfen.");
   if(!plates)return fail("Mehrstöckig braucht mindestens eine große Grundplatte (20 × 28 Noppen).");
@@ -69,7 +73,7 @@ export function multilevel({part,inputs,outputs,edges,hub,cap,need,limits,defs,r
       const support=(point,h)=>tower(point.map(v=>v-1),h);
       support(move(entry,dir,1),level);
       if(d.blk[2]>=8||dir!==next&&d.blk[2]>=4)support(move(exitPt,rev(next),1),level-drop);
-      if(bricks>cap("bricks")){bricks=old;towers.length=before;return;}
+      if(bricks>padBudget){bricks=old;towers.length=before;return;}
       q.crossing=under.size;
       for(const [i] of cells)occupied[i]=q;
       used[id]=(used[id]||0)+1;
@@ -133,16 +137,18 @@ export function multilevel({part,inputs,outputs,edges,hub,cap,need,limits,defs,r
     const roofs=pieces.filter(q=>q.def.tun);
     const tun=Math.min(cap("tunnel"),roofs.length,Math.max(need("tunnel"),Math.floor(pieces.length/6)));
     const counts={...used,bricks,tunnel:tun,kugeln:1};
-    if(Object.keys(limits).some(k=>(counts[k]||0)<need(k)||(counts[k]||0)>cap(k)))continue;
+    if(Object.keys(limits).filter(k=>!formats||k!=="bricks").some(k=>(counts[k]||0)<need(k)||(counts[k]||0)>cap(k)))continue;
     const value=pieces.length+Math.min(crossings,6)*3+turns*(curvy ? .3 : .06)+bricks/200;
     if(value<=score)continue;
     for(let i=0;i<tun;i++)roofs[Math.floor(i*roofs.length/tun)].tunnel=true;
-    score=value;
-    best={ok:true,network:{feet:feet.length,inputs:inputs.length,outputs:outputs.length,edges,plates:count},pieces,used,towers,bricks,
+    const candidate={ok:true,network:{feet:feet.length,inputs:inputs.length,outputs:outputs.length,edges,plates:count},pieces,used,towers,bricks,
       startLevel:Math.max(...pieces.map(q=>q.level)),bbox:[0,0,width,height],name:part.name+" · Mehrstöckig",tun,
       stats:{turns,slides:pieces.filter(q=>q!==hub&&q.drop).length,crossings,trackUsed:pieces.length-terminals}};
+    if(!need("bricks"))redistribute(candidate);
+    if(formats&&!fitSupports(candidate,formats,need("bricks"),cap("bricks")))continue;
+    score=value;
+    best=candidate;
   }
-  if(best&&!need("bricks"))redistribute(best);
   return best||fail("Kein mehrstöckiger Plan passt. Prüfe Stützen, Pflichtmengen und Grundplatten oder wähle eine andere Größe.");
 }
 
