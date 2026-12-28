@@ -18,6 +18,7 @@ const shuffle = (a, rng) => { for (let i = a.length - 1; i > 0; i--) { const j =
 /* Teile-Katalog, Farben, Groessen, Sets und Stuecklisten liegen als
    Datenmodell in pieces.json (inkl. exakter Kanal-Geometrie: Linien
    und Kreisboegen je Teil). */
+import { prepare, accepts } from "./planning.js";
 import DATA from "./pieces.json" with { type: "json" };
 const D = DATA.pieces;
 const COLORS = DATA.colors;
@@ -64,7 +65,8 @@ function tryPlace(def, ox, oy, dir, level, occ, W, H) {
 
 const wallAhead = (dir, ox, oy, W, H) => (dir === 0 ? W - ox : dir === 1 ? H - oy : dir === 2 ? ox : oy);
 
-function attempt(rng, P, style, inv, startLevel, target) {
+function attempt(rng, P, style, inv, startLevel, target, config) {
+  const min = config?.min || {};
   const W = P.grid, H = P.grid;
   const occ = new Map(), used = {};
   const pieces = [];
@@ -119,6 +121,8 @@ function attempt(rng, P, style, inv, startLevel, target) {
       const p = tryPlace(def, ox, oy, dir, level, occ, W, H);
       if (p) {
         let w = def.w;
+        if ((used[def.inv] || 0) < min[def.inv]) w *= 50;
+        if (def.tun && min.tunnel) w *= 2;
         const kind = kindOf(def);
         if (lastKey === k) w *= 0.3;
         else if (D[lastKey] && D[lastKey].inv === def.inv) w *= 0.6;
@@ -150,7 +154,7 @@ function attempt(rng, P, style, inv, startLevel, target) {
   }
 }
 
-function finalize(r, inv, rng, fixedTunnels) {
+function finalize(r, inv, rng, fixedTunnels, minTunnel = 0) {
   const pieces = r.pieces, used = r.used, occ = r.occ, maxFlat = r.maxFlat, startLevel = r.startLevel;
   let tun = 0;
   if (fixedTunnels) {
@@ -158,7 +162,7 @@ function finalize(r, inv, rng, fixedTunnels) {
   } else {
     const tunCand = pieces.map((p, i) => i).filter((i) => pieces[i].def.tun);
     shuffle(tunCand, rng);
-    const tunCap = Math.min(inv.tunnel || 0, 1 + Math.floor(pieces.length / 10));
+    const tunCap = Math.min(inv.tunnel || 0, Math.max(minTunnel, 1 + Math.floor(pieces.length / 10)));
     for (const i of tunCand) { if (tun >= tunCap) break; pieces[i].tunnel = true; tun++; }
   }
   const towers = []; let last = null;
@@ -219,28 +223,35 @@ function finalize(r, inv, rng, fixedTunnels) {
   return { ok: true, pieces, towers, bricks, tun, profile, travel, bbox: [x0, y0, x1 - x0, y1 - y0], startLevel, maxFlat, used, stats: { trackUsed, turns, slides, crossings, fun, diff }, name };
 }
 
-function generate(sizeKey, styleKey, inv, seedStr) {
+function generate(sizeKey, styleKey, stock, seedStr, options = {}) {
   const rng = mulberry32(hashStr(seedStr));
   const P = SIZES[sizeKey];
-  const dropsAvail = ["r2", "r4", "r8", "cr4", "wr6"].reduce((a, k) => a + (inv[k] || 0), 0);
-  const trackTotal = TRACK.reduce((a, k) => a + (inv[D[k].inv] || 0), 0);
-  const startLevel = Math.min(P.level, dropsAvail);
+  let config;
+  try { config = prepare(stock, options, P.level); }
+  catch (e) { return { error: e.message }; }
+  const { inv, min, availableDrop } = config;
+  const trackTotal = [...new Set(TRACK.map(k => D[k].inv))]
+    .reduce((n, k) => n + inv[k], 0);
+  const startLevel = Math.min(P.level, availableDrop);
   const target = Math.min(P.target, Math.max(8, trackTotal - 2));
   if ((inv.terminal || 0) < 2 || startLevel < 1 || trackTotal < 6) {
     return { error: "Mit diesem Bestand kann ich keine Bahn planen: Es fehlen Start-/Zielstücke oder Rutschen. Passe unten im Tab 'Mein Bestand' an." };
   }
   for (let att = 0; att < 250; att++) {
-    const r = attempt(rng, P, styleKey, inv, startLevel, target + Math.floor(rng() * 7) - 3);
-    if (r) return finalize(r, inv, rng);
+    const r = attempt(rng, P, styleKey, inv, startLevel, target + Math.floor(rng() * 7) - 3, config);
+    if (r) {
+      const plan = finalize(r, inv, rng, undefined, min.tunnel);
+      if (accepts(plan, config)) return plan;
+    }
   }
   return { error: "kein Erfolg" };
 }
-function generateAny(sizeKey, styleKey, inv, seedStr) {
+function generateAny(sizeKey, styleKey, inv, seedStr, options) {
   for (const s of [seedStr, seedStr + "-b", seedStr + "-c", seedStr + "-d", seedStr + "-e"]) {
-    const r = generate(sizeKey, styleKey, inv, s);
-    if (r.ok) return r;
+    const r = generate(sizeKey, styleKey, inv, s, options);
+    if (r.ok || r.error !== "kein Erfolg") return r;
   }
-  return { error: "Das hat leider nicht geklappt. Probiere 'Neue Bahn' oder eine kleinere Größe." };
+  return { error: "In 1.250 Versuchen wurde keine vollständige Bahn mit diesen Vorgaben gefunden. Ändere die Größe, die Mengen oder den Bahncode." };
 }
 
 /* Oeffentliche Schnittstelle der Engine */

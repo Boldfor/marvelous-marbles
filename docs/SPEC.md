@@ -141,3 +141,12 @@ Feste, handentworfene Bahnen ohne Zufall (FR-13, FR-14). Ein Modell ist eine Fol
 - Kugel-Check ist eine Heuristik, keine Physiksimulation (siehe Roadmap).
 - pi-System-Elemente fehlen (FR-9).
 - Set-Vorlagen folgen den Set-Inhaltsangaben von hubelino.de, bleiben aber Näherungen: Die App zählt Kurvenrutsche und Wenderutsche ohne Links/Rechts und kennt keine Grundplatten und Sonderbauteile (siehe 3.4). Bei Abweichung Zahlen im Bestands-Tab korrigieren.
+
+## Vorschlag für die Bestandsplanung
+
+Der Generator berücksichtigt optional Mindest- und Höchstmengen pro Bestandsposition.
+Minimum 1 macht ein Teil zur Pflicht, Maximum 0 schließt es aus. Beide Richtungen
+einer Kurve teilen sich den Bestand. Die Bahn braucht zwei Endstücke und eine Kugel.
+Stützsteine bleiben eine Schätzung, die nur bei einer Mengenvorgabe begrenzt wird.
+Die fertigen Modelle bleiben unverändert. Für die Wiederholung speichert der Verlauf
+auch Bestand und Grenzen. Eine erfolglose Suche beweist keine Unmöglichkeit.

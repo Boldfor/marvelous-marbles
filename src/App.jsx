@@ -1,3 +1,4 @@
+import Quantities from "./Quantities";
 import React, { useState, useEffect, useMemo } from "react";
 import { COLORS, SIZES, STYLES, PRESETS, PIECE_ROWS, generateAny } from "./engine";
 import { MODELS, buildModelPlan } from "./models";
@@ -71,6 +72,7 @@ export default function App() {
   const initialPresetId = !saved ? "maxi213" : PRESETS[saved.presetId] ? saved.presetId : "custom";
   const [presetId, setPresetId] = useState(initialPresetId);
   const [inv, setInv] = useState(saved?.inv || (PRESETS[initialPresetId] || PRESETS.maxi213).inv);
+  const [limits, setLimits] = useState(saved?.limits || {});
   const [seed, setSeed] = useState(saved?.seed || newSeed());
   const [tab, setTab] = useState("plan");
   const [marbleOn, setMarbleOn] = useState(saved?.marbleOn !== false);
@@ -94,8 +96,8 @@ export default function App() {
     setEl(Math.max(5, Math.min(88, elNow + dEl)));
   };
   useEffect(() => {
-    saveState({ size, style, presetId, inv, seed, marbleOn, persp, zoom, history, modelId });
-  }, [size, style, presetId, inv, seed, marbleOn, persp, zoom, history, modelId]);
+    saveState({ size, style, presetId, inv, limits, seed, marbleOn, persp, zoom, history, modelId });
+  }, [size, style, presetId, inv, limits, seed, marbleOn, persp, zoom, history, modelId]);
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(""), 3000);
@@ -103,9 +105,9 @@ export default function App() {
   }, [flash]);
 
   const genPlan = useMemo(() => {
-    try { return generateAny(size, style, inv, seed); }
+    try { return generateAny(size, style, inv, seed, { limits }); }
     catch (e) { return { error: "Unerwarteter Fehler: " + e.message }; }
-  }, [size, style, inv, seed]);
+  }, [size, style, inv, limits, seed]);
   const modelPlans = useMemo(() => MODELS.map((m) => {
     try { return { model: m, plan: buildModelPlan(m) }; }
     catch (e) { return { model: m, plan: { error: "Unerwarteter Fehler: " + e.message } }; }
@@ -120,8 +122,8 @@ export default function App() {
   const applyPreset = (id) => { setPresetId(id); setInv({ ...PRESETS[id].inv }); };
   const verdict = (v) => {
     if (!plan.ok || activeModel) return;
-    setHistory([{ name: plan.name, seed, size, style, verdict: v, ts: Date.now() }, ...history].slice(0, 30));
-    setFlash(v === "ok" ? "Toll! Die Bahn ist im Verlauf gespeichert, dieselbe könnt ihr jederzeit über den Code nachbauen." : "Notiert! Die Bahn ist im Verlauf gespeichert.");
+    setHistory([{ name: plan.name, seed, size, style, limits, inv, presetId, verdict: v, ts: Date.now() }, ...history].slice(0, 30));
+    setFlash(v === "ok" ? "Toll! Die Bahn ist im Verlauf gespeichert, ihr könnt sie dort wieder öffnen." : "Notiert! Die Bahn ist im Verlauf gespeichert.");
   };
 
   const usedOf = (k) => (plan.ok ? (plan.used[k] || 0) : 0);
@@ -563,26 +565,9 @@ export default function App() {
               ) : null}
             </div>
             <div className="bg-white rounded-2xl shadow p-5">
-              <div className="grid sm:grid-cols-2 gap-2">
-                {PIECE_ROWS.map((row) => (
-                  <div key={row.inv} className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-2">
-                    <span className="w-4 h-4 rounded-sm shrink-0 border border-slate-300" style={{ background: row.color }} />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-semibold truncate">{row.name}</div>
-                      <div className="text-xs text-slate-400">{row.size}</div>
-                    </div>
-                    <button
-                      onClick={() => { setPresetId("custom"); setInv({ ...inv, [row.inv]: Math.max(0, (inv[row.inv] || 0) - 1) }); }}
-                      className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">−</button>
-                    <input type="number" value={inv[row.inv] || 0} min={0}
-                      onChange={(e) => { setPresetId("custom"); setInv({ ...inv, [row.inv]: Math.max(0, parseInt(e.target.value || "0", 10)) }); }}
-                      className="w-14 text-center rounded-lg border border-slate-200 text-sm font-bold py-1" />
-                    <button
-                      onClick={() => { setPresetId("custom"); setInv({ ...inv, [row.inv]: (inv[row.inv] || 0) + 1 }); }}
-                      className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">+</button>
-                  </div>
-                ))}
-              </div>
+              <Quantities rows={PIECE_ROWS} inv={inv} limits={limits} plan={genPlan}
+                onStock={next => { setPresetId("custom"); setInv(next); setModelId(null); }}
+                onLimits={next => { setLimits(next); setModelId(null); }} />
               <p className="text-xs text-slate-500 mt-3">
                 Hinweis: Die Set-Vorlagen sind die Kugelbahn-Sets von hubelino.de, Stückzahlen aus den Set-Inhaltsangaben des Herstellers. Die kurze, mittlere und lange Bahn entspricht dabei der 4er-, 8er- und 16er-Bahn. Erweiterungen mit Sonderteilen (Trichter, Katapult, Schwinge, Wippe, Weiche, Kugelpumpe) verbaut der Generator nicht. Wenn euer Set anders aussieht (z.B. das neuere pi-System mit anderen Bahnelementen), stellt die Zahlen einfach um. Bei Bausteinen zählt: Jeder Klemmbaustein zählt, auch Duplo von anderen Marken.
               </p>
@@ -594,7 +579,7 @@ export default function App() {
         {tab === "hist" ? (
           <div className="bg-white rounded-2xl shadow p-5">
             <h3 className="font-bold mb-1">Eure gebauten Bahnen</h3>
-            <p className="text-sm text-slate-600 mb-4">Nach dem Bauen könnt ihr im Bauplan-Tab bewerten, dann landet die Bahn hier. Über den Code könnt ihr sie immer exakt wiederherstellen.</p>
+            <p className="text-sm text-slate-600 mb-4">Nach dem Bauen könnt ihr im Bauplan-Tab bewerten, dann landet die Bahn hier. Der Code benötigt denselben Bestand und dieselben Vorgaben.</p>
             {history.length === 0 ? (
               <p className="text-sm text-slate-400">Noch nichts gebaut. Los geht's mit „Neue Bahn“! 🎲</p>
             ) : (
@@ -607,7 +592,7 @@ export default function App() {
                       <div className="text-xs text-slate-400">{SIZES[h.size]?.label || h.size} · Code <span className="font-mono">{h.seed}</span> · {new Date(h.ts).toLocaleDateString("de-DE")}</div>
                     </div>
                     <button
-                      onClick={() => { setSize(h.size); setStyle(h.style || "gemischt"); setSeed(h.seed); setModelId(null); setTab("plan"); }}
+                      onClick={() => { if (h.inv) { setInv(h.inv); setPresetId(h.presetId); setLimits(h.limits || {}); } setSize(h.size); setStyle(h.style || "gemischt"); setSeed(h.seed); setModelId(null); setTab("plan"); }}
                       className="rounded-full bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3.5 py-2">
                       Nochmal bauen
                     </button>
