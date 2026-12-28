@@ -1,3 +1,5 @@
+import SetPicker from "./SetPicker";
+import {stock,corrections,restoreInventory} from "./inventory";
 import Selection from "./physics/Selection";
 import TrackLab from "./physics/TrackLab";
 import Lab from "./physics/Lab";
@@ -76,9 +78,13 @@ export default function App() {
   const saved = useMemo(loadState, []);
   const [size, setSize] = useState(saved?.size || "gross");
   const [style, setStyle] = useState(saved?.style || "gemischt");
-  const initialPresetId = !saved ? "maxi213" : PRESETS[saved.presetId] ? saved.presetId : "custom";
-  const [presetId, setPresetId] = useState(initialPresetId);
-  const [inv, setInv] = useState(saved?.inv || (PRESETS[initialPresetId] || PRESETS.maxi213).inv);
+  const [{counts,extras},setInventory]=useState(()=>restoreInventory(saved));
+  const inv=useMemo(()=>stock(counts,extras),[counts,extras]);
+  function changeInventory(counts,extras){
+    setInventory({counts,extras});
+    setModelId(null);
+  }
+  const picker={counts,extras,change:changeInventory};
   const [parts, setParts] = useState(saved?.parts || []);
   const usable = useMemo(() => parts.filter(p => !p.pending && (!p.dims || p.mesh)), [parts]);
   const rows = [...PIECE_ROWS, ...usable.map(p => p.shape === "network" ? networkRow(p) : printedPart(p))];
@@ -123,8 +129,8 @@ export default function App() {
     setEl(Math.max(5, Math.min(88, elNow + dEl)));
   };
   useEffect(() => {
-    saveState({ size, style, presetId, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId });
-  }, [size, style, presetId, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId]);
+    saveState({ size, style, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId });
+  }, [size, style, counts,extras, inv, parts, limits, seed, marbleOn, persp, zoom, history, modelId]);
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(""), 3000);
@@ -153,10 +159,9 @@ export default function App() {
     if(tab==="check" && (activeModel || !plan.ok)) setTab("plan");
   },[tab,activeModel,plan]);
 
-  const applyPreset = (id) => { setPresetId(id); setInv({ ...PRESETS[id].inv, ...Object.fromEntries(parts.map(p => [p.id, inv[p.id]])) }); };
   const verdict = (v) => {
     if (!plan.ok || activeModel) return;
-    setHistory([{ name: plan.name, seed, size, style, parts, limits, inv, presetId, verdict: v, ts: Date.now() }, ...history].slice(0, 30));
+    setHistory([{ name: plan.name, seed, size, style, parts, limits, inv, counts,extras, verdict: v, ts: Date.now() }, ...history].slice(0, 30));
     setFlash(v === "ok" ? "Toll! Die Bahn ist im Verlauf gespeichert, ihr könnt sie dort wieder öffnen." : "Notiert! Die Bahn ist im Verlauf gespeichert.");
   };
 
@@ -210,12 +215,8 @@ export default function App() {
             </select>
           </div>
           <div>
-            <div className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-1">Mein Set</div>
-            <select value={presetId} onChange={(e) => applyPreset(e.target.value)}
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold bg-white max-w-[260px]">
-              {Object.entries(PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
-              {presetId === "custom" ? <option value="custom">Eigener Bestand</option> : null}
-            </select>
+            <div className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-1">Meine Sets</div>
+            <SetPicker {...picker}/>
           </div>
           <div>
             <div className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-1">Code der Bahn</div>
@@ -603,20 +604,9 @@ export default function App() {
             <div className="bg-white rounded-2xl shadow p-5">
               <h3 className="font-bold mb-1">Was habt ihr zu Hause?</h3>
               <p className="text-sm text-slate-600 mb-3">
-                Wählt ein Set als Vorlage oder zählt eure Teile und stellt die Zahlen unten ein. Der Generator baut nur mit dem, was ihr wirklich habt.
+                Wählt alle vorhandenen Sets aus. Mit Plus und Minus stellt ihr die Anzahl pro Set ein. Eigene Druckteile werden separat gezählt.
               </p>
-              <div className="flex flex-wrap gap-2">
-                {Object.entries(PRESETS).map(([k, p]) => (
-                  <button key={k} onClick={() => applyPreset(k)}
-                    className={"rounded-full px-4 py-2 text-sm font-semibold " + (presetId === k ? "bg-slate-800 text-white" : "bg-slate-100 hover:bg-slate-200 text-slate-700")}>
-                    {p.label}
-                  </button>
-                ))}
-                {presetId === "custom" ? <span className="rounded-full px-4 py-2 text-sm font-semibold bg-slate-800 text-white">Eigener Bestand</span> : null}
-              </div>
-              {PRESETS[presetId] ? (
-                <p className="text-xs text-slate-500 mt-2">{PRESETS[presetId].official === false ? "Empfohlene Sammlung" : "Offizieller Set-Inhalt"} ({PRESETS[presetId].label}): {PRESETS[presetId].desc}</p>
-              ) : null}
+              <SetPicker {...picker} inline/>
             </div>
             <PrintEditor simulate={id=>{selectPart(id);setTab("physics");}} parts={parts} update={part=>{
               setParts(all=>all.map(p=>p.id===part.id ? part : p));
@@ -628,20 +618,20 @@ export default function App() {
             }} save={part => {
               setParts(all => [...all, part]);
               selectPart(part.id);
-              setInv(stock => ({ ...stock, [part.id]: 1 }));
+              changeInventory(counts,{...extras,[part.id]:1});
               setModelId(null);
             }} remove={id => {
-              const stock = { ...inv }, rules = { ...limits };
-              delete stock[id];
+              const remaining = { ...extras }, rules = { ...limits };
+              delete remaining[id];
               delete rules[id];
               setParts(parts.filter(p => p.id !== id));
-              setInv(stock);
+              changeInventory(counts,remaining);
               setLimits(rules);
               setModelId(null);
             }} />
             <div className="bg-white rounded-2xl shadow p-5">
               <Quantities rows={rows} inv={inv} limits={limits} plan={genPlan}
-                onStock={next => { setPresetId("custom"); setInv(next); setModelId(null); }}
+                onStock={next => { changeInventory(counts,corrections(counts,next,extras)); }}
                 onLimits={next => { setLimits(next); setModelId(null); }} />
               <p className="text-xs text-slate-500 mt-3">
                 Hinweis: Die Set-Vorlagen sind die Kugelbahn-Sets von hubelino.de, Stückzahlen aus den Set-Inhaltsangaben des Herstellers. Die kurze, mittlere und lange Bahn entspricht dabei der 4er-, 8er- und 16er-Bahn. Erweiterungen mit Sonderteilen (Trichter, Katapult, Schwinge, Wippe, Weiche, Kugelpumpe) verbaut der Generator nicht. Wenn euer Set anders aussieht (z.B. das neuere pi-System mit anderen Bahnelementen), stellt die Zahlen einfach um. Bei Bausteinen zählt: Jeder Klemmbaustein zählt, auch Duplo von anderen Marken.
@@ -667,7 +657,7 @@ export default function App() {
                       <div className="text-xs text-slate-400">{SIZES[h.size]?.label || h.size} · Code <span className="font-mono">{h.seed}</span> · {new Date(h.ts).toLocaleDateString("de-DE")}</div>
                     </div>
                     <button
-                      onClick={() => { if (h.inv) { setParts(h.parts || []); setInv(h.inv); setPresetId(h.presetId); setLimits(h.limits || {}); } setSize(h.size); setStyle(h.style || "gemischt"); setSeed(h.seed); setModelId(null); setTab("plan"); }}
+                      onClick={() => { if (h.inv) { setParts(h.parts || []); setInventory(restoreInventory(h)); setLimits(h.limits || {}); } setSize(h.size); setStyle(h.style || "gemischt"); setSeed(h.seed); setModelId(null); setTab("plan"); }}
                       className="rounded-full bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3.5 py-2">
                       Nochmal bauen
                     </button>
